@@ -343,6 +343,7 @@ const PATHS = {
   wifi:<><path d="M5 12.55a11 11 0 0 1 14 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></>,
   grafico:<><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></>,
   caneta:<><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></>,
+  camera:<><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></>,
   raio:<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>,
   tv:<><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></>,
   chat:<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/>,
@@ -752,6 +753,7 @@ const Home = ({goTo,cliente,theme,toggleTheme,onTrocar,varios}) => {
     {ic:"cartao",label:"2ª via",screen:"boleto"},
     {ic:"destravar",label:"Desbloqueio",screen:"desbloqueio"},
     {ic:"wifi",label:"Meu Wi-Fi",screen:"wifi"},
+    {ic:"camera",label:"Câmeras",screen:"cameras"},
     {ic:"grafico",label:"Consumo",screen:"consumo"},
     {ic:"caneta",label:"Contrato",screen:"contrato"},
     {ic:"raio",label:"Velocidade",screen:"velocidade"},
@@ -1483,6 +1485,136 @@ const AtualizarApp=({obrigatorio,onDepois})=>(
   </div>
 );
 
+// ─── ORYX CÂMERAS ───
+// As câmeras ficam no servidor da Oryx (painel). O app manda a mesma chave de sessão do login;
+// o servidor devolve só as câmeras dos contratos dessa sessão, com links de vídeo que valem 12 h.
+const CAM_BASE = "https://painel.oryxinternet.com.br";
+let hlsCarregando = null;
+const carregaHls = (src) => {
+  if (window.Hls) return Promise.resolve();
+  if (!hlsCarregando) hlsCarregando = new Promise((ok, erro) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { hlsCarregando = null; erro(new Error("player")); }; document.head.appendChild(s); });
+  return hlsCarregando;
+};
+const tocaNativo = () => { try { return !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl"); } catch (e) { return false; } };
+const horaCam = ts => new Date(ts * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function PlayerCam({ src, player, som, aoErro }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const v = ref.current; if (!v || !src) return;
+    let h = null, vivo = true;
+    v.muted = !som;
+    const tenta = () => v.play().catch(() => { if (!v.muted) { v.muted = true; v.play().catch(() => {}); } });
+    if (tocaNativo()) { v.src = src; tenta(); }
+    else carregaHls(player).then(() => {
+      if (!vivo) return;
+      if (!window.Hls || !window.Hls.isSupported()) { aoErro && aoErro("Este celular não toca vídeo ao vivo."); return; }
+      h = new window.Hls({ lowLatencyMode: false, liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 5, manifestLoadingMaxRetry: 6, levelLoadingMaxRetry: 6, fragLoadingMaxRetry: 6 });
+      h.on(window.Hls.Events.ERROR, (_, d) => { if (d.fatal) aoErro && aoErro("Câmera sem sinal agora. Tente de novo em instantes."); });
+      h.loadSource(src); h.attachMedia(v); h.on(window.Hls.Events.MANIFEST_PARSED, tenta);
+    }).catch(() => aoErro && aoErro("Não carregou o player."));
+    return () => { vivo = false; if (h) h.destroy(); v.removeAttribute("src"); try { v.load(); } catch (e) {} };
+  }, [src]);
+  useEffect(() => { if (ref.current) ref.current.muted = !som; }, [som]);
+  return <video ref={ref} playsInline autoPlay muted controls style={{ width: "100%", aspectRatio: "16/9", background: "#000", display: "block", borderRadius: 14 }} />;
+}
+
+function MinhasCameras({ goBack, cliente }) {
+  const [st, setSt] = useState("load");      // load | ready | erro
+  const [cams, setCams] = useState([]);
+  const [msg, setMsg] = useState("");
+  const [sel, setSel] = useState(null);       // câmera aberta
+  const [leve, setLeve] = useState(true);
+  const [som, setSom] = useState(false);
+  const [erroVideo, setErroVideo] = useState("");
+  const [evs, setEvs] = useState(null);
+  const [clipe, setClipe] = useState(null);
+  const [agora, setAgora] = useState(Date.now());
+
+  async function carregar() {
+    setSt("load");
+    try {
+      const r = await fetch(`${CAM_BASE}/appcam/lista`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessao: SESSAO, contrato: cliente.contratoId }) });
+      if (r.status === 401) { aoExpirarSessao(); return; }
+      const d = await r.json();
+      if (!r.ok || d.ok === false) throw new Error(d.mensagem || "HTTP " + r.status);
+      setCams(d.cameras || []); setSt("ready");
+    } catch (e) { setMsg(e && e.message ? e.message : "falha"); setSt("erro"); }
+  }
+  useEffect(() => { carregar(); }, [cliente.contratoId]);
+  useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 10000); return () => clearInterval(t); }, []);  // foto da lista se renova
+
+  async function abre(c) {
+    setSel(c); setErroVideo(""); setClipe(null); setEvs(null); setSom(false);
+    try { const r = await fetch(`${CAM_BASE}${c.eventos}?horas=24`); const d = await r.json(); setEvs(r.ok ? (d.eventos || []) : []); } catch (e) { setEvs([]); }
+  }
+  const NOME_EV = { pessoa: "Pessoa", carro: "Carro", moto: "Moto", cachorro: "Cachorro", gato: "Gato" };
+  const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" };
+  const chip = (ativo) => ({ background: ativo ? C.y : "transparent", color: ativo ? C.navy : C.t, border: `1.5px solid ${ativo ? C.y : C.line2}`, borderRadius: 999, padding: "8px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 40 });
+
+  if (sel) {
+    const src = leve ? (som ? sel.leve_som : sel.leve) : (som ? sel.ao_vivo_som : sel.ao_vivo);
+    return (
+      <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
+        <Back onClick={() => setSel(null)} />
+        <h2 style={{ color: C.t, fontSize: 18, fontWeight: 700, margin: 0 }}>{sel.nome}</h2>
+        {clipe
+          ? <><video key={clipe.id} src={`${CAM_BASE}${sel.eventos}/${clipe.id}/clip.mp4`} poster={`${CAM_BASE}${sel.eventos}/${clipe.id}/snap.jpg`} controls playsInline autoPlay style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 14 }} />
+              <button onClick={() => setClipe(null)} style={chip(true)}>● Voltar para o ao vivo</button></>
+          : <><PlayerCam key={src} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} />
+              {erroVideo && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>{erroVideo}</p>}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button onClick={() => setLeve(true)} style={chip(leve)}>Leve</button>
+                <button onClick={() => setLeve(false)} style={chip(!leve)}>HD</button>
+                <button onClick={() => setSom(!som)} style={chip(som)}>{som ? "🔊 Som ligado" : "🔇 Sem som"}</button>
+              </div>
+              <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Ao vivo com atraso de alguns segundos. "Leve" gasta menos dados no 4G.</p></>}
+        <h3 style={{ color: C.t, fontSize: 16, fontWeight: 700, margin: "8px 0 0" }}>Movimentos nas últimas 24 h</h3>
+        {evs === null && <Osso h={60} r={12} />}
+        {evs && !evs.length && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>Nenhum movimento detectado.</p>}
+        {evs && evs.map(e => (
+          <button key={e.id} onClick={() => e.fim && e.clip ? setClipe(e) : null} style={{ ...card, display: "flex", gap: 12, alignItems: "center", padding: 8, textAlign: "left", cursor: e.fim && e.clip ? "pointer" : "default", fontFamily: "inherit" }}>
+            <img src={`${CAM_BASE}${sel.eventos}/${e.id}/thumb.jpg`} alt="" loading="lazy" style={{ width: 96, height: 54, objectFit: "cover", borderRadius: 8, background: "#000", flex: "none" }} />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <b style={{ color: C.t, fontSize: 15 }}>{NOME_EV[e.rotulo] || e.rotulo}</b>{e.placa ? <span style={{ color: C.t, fontSize: 13, fontWeight: 700, marginLeft: 6, border: `2px solid ${C.navy}`, borderRadius: 4, padding: "0 4px" }}>{e.placa}</span> : null}
+              <span style={{ display: "block", color: C.s, fontSize: 13 }}>{horaCam(e.inicio)}{e.fim ? "" : " · acontecendo agora"}</span>
+            </span>
+            {e.fim && e.clip ? <span style={{ color: C.yd, fontSize: 22 }}>▶</span> : null}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
+      <Back onClick={goBack} />
+      <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>Minhas câmeras</h2>
+      {st === "load" && <><Osso h={190} r={16} /><Osso h={190} r={16} /></>}
+      {st === "erro" && <div style={{ ...card, padding: 18, textAlign: "center" }}>
+        <p style={{ color: C.t, fontWeight: 700, margin: "0 0 6px" }}>Não conseguimos abrir suas câmeras</p>
+        <p style={{ color: C.s, fontSize: 14, margin: "0 0 12px" }}>{msg}</p>
+        <button onClick={carregar} style={{ width: "100%", background: C.y, color: C.navy, border: "none", borderRadius: 12, padding: 14, fontSize: 15, fontWeight: 700, cursor: "pointer" }}>Tentar de novo</button></div>}
+      {st === "ready" && !cams.length && <div style={{ ...card, padding: 20, textAlign: "center", display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ fontSize: 40 }}>📹</div>
+        <b style={{ color: C.t, fontSize: 17 }}>Oryx Câmeras</b>
+        <p style={{ color: C.s, fontSize: 14, margin: 0, lineHeight: 1.5 }}>Veja sua casa ou empresa ao vivo pelo app, com gravação na nuvem da Oryx e aviso quando aparecer alguém.</p>
+        <a href={waLink("Olá! Quero saber do Oryx Câmeras.")} style={{ background: C.y, color: C.navy, borderRadius: 12, padding: 14, fontSize: 15, fontWeight: 700, textDecoration: "none" }}>Quero saber mais</a></div>}
+      {st === "ready" && cams.map(c => (
+        <button key={c.id} onClick={() => !c.bloqueada && abre(c)} style={{ ...card, padding: 0, textAlign: "left", cursor: c.bloqueada ? "default" : "pointer", fontFamily: "inherit" }}>
+          {c.bloqueada
+            ? <div style={{ aspectRatio: "16/9", background: "#22212e", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 40 }}>🔒</div>
+            : <img src={`${CAM_BASE}${c.foto}?t=${Math.floor(agora / 10000)}`} alt="" style={{ width: "100%", aspectRatio: "16/9", objectFit: "cover", display: "block", background: "#000" }} />}
+          <div style={{ padding: "12px 14px" }}>
+            <b style={{ color: C.t, fontSize: 16 }}>{c.nome}</b>
+            <span style={{ display: "block", color: c.bloqueada ? "#c2410c" : C.s, fontSize: 13, marginTop: 2 }}>{c.bloqueada ? c.mensagem : "Toque para ver ao vivo"}</span>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const TABS=["home","boleto","velocidade","apps","wifi","suporte"];
 const TLABELS={home:"Início",boleto:"Boleto",velocidade:"Velocidade",apps:"Meus Apps",wifi:"Wi-Fi",suporte:"Suporte"};
 const TICONS={home:Ico.home,boleto:Ico.boleto,velocidade:Ico.velocidade,apps:Ico.apps,wifi:Ico.wifi,suporte:Ico.suporte};
@@ -1589,6 +1721,7 @@ export default function App(){
     velocidade:<Velocidade goBack={goBack}/>,
     apps:<MeusApps goBack={goBack}/>,
     wifi:<MeuWifi cliente={cliente}/>,
+    cameras:<MinhasCameras goBack={goBack} cliente={cliente}/>,
     consumo:<Consumo goBack={goBack} cliente={cliente}/>,
     suporte:<Suporte goBack={goBack} goTo={goTo}/>,
     desbloqueio:<Desbloqueio goBack={goBack} cliente={cliente}/>,
