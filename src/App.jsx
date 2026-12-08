@@ -1498,6 +1498,9 @@ const carregaHls = (src) => {
 const tocaNativo = () => { try { return !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl"); } catch (e) { return false; } };
 // iPhone/iPad/Safari: o player do aparelho é o melhor. No Android o player do aparelho trava na gravação do Frigate (fica em 0:00): usa o hls.js.
 const ehApple = () => { try { const u = navigator.userAgent; return /iPad|iPhone|iPod/.test(u) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(u)) || (/Safari/.test(u) && !/Chrome|Chromium|Android/.test(u)); } catch (e) { return false; } };
+// Android: a gravação do Frigate traz áudio AAC 8 kHz junto e o player trava em 0:00 (o ao vivo, sem áudio, toca).
+// Lá pede a lista só com o vídeo (index-v1.m3u8); iPhone continua com vídeo + som (master.m3u8).
+const listaGrav = () => (ehApple() ? "master.m3u8" : "index-v1.m3u8");
 const temMSE = () => typeof window !== "undefined" && !!(window.MediaSource || window.ManagedMediaSource);
 const horaCam = ts => new Date(ts * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -1628,7 +1631,7 @@ function GravacoesCam({ cam }) {
     fetch(`${CAM_BASE}${cam.trechos}?ini=${d0}&fim=${Math.min(agora, d0 + 86400)}`).then(r => r.json()).then(d => vivo && setTre(d.trechos || [])).catch(() => {});
     return () => { vivo = false; };
   }, [off]);
-  const assiste = (a, b, titulo, evId) => { setErro(""); const a2 = Math.max(a, agora - dias * 86400), b2 = Math.min(b, agora - 20, a2 + 3600); if (b2 - a2 < 20) { setErro("Ainda não tem gravação desse horário."); return; } mostra({ tipo: "grav", url: `${CAM_BASE}${cam.vod}/${a2}-${b2}/master.m3u8`, titulo, a: a2, b: b2, id: evId }); };
+  const assiste = (a, b, titulo, evId) => { setErro(""); const a2 = Math.max(a, agora - dias * 86400), b2 = Math.min(b, agora - 20, a2 + 3600); if (b2 - a2 < 20) { setErro("Ainda não tem gravação desse horário."); return; } mostra({ tipo: "grav", url: `${CAM_BASE}${cam.vod}/${a2}-${b2}/${listaGrav()}`, titulo, a: a2, b: b2, id: evId }); };
   const tocaFaixa = (e) => {
     const r = e.currentTarget.getBoundingClientRect(); const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     const t = d0 + Math.floor(x * 86400 / 60) * 60;
@@ -1691,7 +1694,7 @@ function GravacoesCam({ cam }) {
             {video && video.id === e.id && <span style={{ display: "inline-block", marginTop: 3, background: C.yd, color: C.navy, borderRadius: 6, padding: "1px 6px", fontSize: 12, fontWeight: 800 }}>{carregando ? "⏳ abrindo" : "▶ vendo agora"}</span>}
           </span>
           <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {e.fim && e.clip ? <button onClick={() => { const a = Math.floor(e.inicio) - 3, b = Math.min(Math.ceil(e.fim || agora) + 3, a + 3600); mostra({ tipo: "grav", clipe: true, id: e.id, url: `${CAM_BASE}${cam.vod}/${a}-${b}/master.m3u8`, baixar: `${CAM_BASE}${cam.eventos}/${e.id}/clip.mp4?baixar=1`, titulo: `${NOMES_EV[e.rotulo] || e.rotulo} às ${hhmm(e.inicio)}`, a, b }); }} style={{ ...chipSt(true), padding: "6px 12px", minHeight: 34 }}>▶ Ver</button> : null}
+            {e.fim && e.clip ? <button onClick={() => { const a = Math.floor(e.inicio) - 3, b = Math.min(Math.ceil(e.fim || agora) + 3, a + 3600); mostra({ tipo: "grav", clipe: true, id: e.id, url: `${CAM_BASE}${cam.vod}/${a}-${b}/${listaGrav()}`, baixar: `${CAM_BASE}${cam.eventos}/${e.id}/clip.mp4?baixar=1`, titulo: `${NOMES_EV[e.rotulo] || e.rotulo} às ${hhmm(e.inicio)}`, a, b }); }} style={{ ...chipSt(true), padding: "6px 12px", minHeight: 34 }}>▶ Ver</button> : null}
             <button onClick={() => assiste(Math.floor(e.inicio) - 30, Math.floor(e.inicio) + 600, `${NOMES_EV[e.rotulo] || e.rotulo} às ${hhmm(e.inicio)} · antes e depois`, e.id)} style={{ ...chipSt(false), padding: "6px 12px", minHeight: 34, fontSize: 13 }}>Antes e depois</button>
           </span>
         </div>
