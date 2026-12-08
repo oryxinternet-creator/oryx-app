@@ -1529,6 +1529,30 @@ const nomeDia = (off) => { if (off === 0) return "Hoje"; if (off === 1) return "
 const chipSt = (ativo) => ({ background: ativo ? C.y : "transparent", color: ativo ? C.navy : C.t, border: `1.5px solid ${ativo ? C.y : C.line2}`, borderRadius: 999, padding: "8px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 40, whiteSpace: "nowrap", fontFamily: "inherit" });
 const rolaX = { display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, WebkitOverflowScrolling: "touch", scrollbarWidth: "none" };
 
+// Baixar vídeo: no APK abre no navegador do celular (ele baixa); no iPhone/web prepara o arquivo e abre "Salvar vídeo" (compartilhar)
+const nomeArq = (cam, ts) => { const d = new Date(ts * 1000), z = n => String(n).padStart(2, "0"); return `Oryx-${String(cam.nome || "camera").normalize("NFD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.mp4`; };
+function BotaoBaixar({ url, nome }) {
+  const [st, setSt] = useState(null);   // null | {mb} carregando | {file} pronto | {erro}
+  useEffect(() => { setSt(null); }, [url]);
+  const podeCompartilhar = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "t.mp4", { type: "video/mp4" })] })); } catch (e) { return false; } };
+  async function inicia() {
+    if (ehNativo()) { try { await Browser.open({ url }); } catch (e) { window.open(url, "_blank"); } return; }
+    if (!podeCompartilhar()) { const a = document.createElement("a"); a.href = url; a.download = nome; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); return; }
+    setSt({ mb: 0 });
+    try {
+      const r = await fetch(url); if (!r.ok) throw new Error(r.status === 404 ? "Sem gravação nesse horário." : "Não deu para baixar (" + r.status + ").");
+      const rd = r.body.getReader(), partes = []; let n = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; partes.push(value); n += value.length; setSt({ mb: n / 1048576 }); }
+      setSt({ file: new File(partes, nome, { type: "video/mp4" }) });
+    } catch (e) { setSt({ erro: e.message || "Falhou." }); }
+  }
+  const salva = () => navigator.share({ files: [st.file], title: nome }).then(() => setSt(null)).catch(() => {});
+  const b = { background: "transparent", color: C.t, border: `1.5px solid ${C.line2}`, borderRadius: 999, padding: "8px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 40, whiteSpace: "nowrap", fontFamily: "inherit" };
+  if (st && st.file) return <button onClick={salva} style={{ ...b, background: C.g, color: "#fff", border: "none" }}>💾 Salvar no celular</button>;
+  if (st && st.mb !== undefined) return <button disabled style={{ ...b, opacity: 0.7 }}>⏳ Preparando… {st.mb.toFixed(1)} MB</button>;
+  return <span style={{ display: "inline-flex", flexDirection: "column", gap: 4 }}><button onClick={inicia} style={b}>⬇ Baixar</button>{st && st.erro && <small style={{ color: C.r }}>{st.erro}</small>}</span>;
+}
+
 function GravacoesCam({ cam }) {
   const dias = Math.max(1, Math.min(30, cam.dias || 3));
   const [off, setOff] = useState(0);
@@ -1550,7 +1574,7 @@ function GravacoesCam({ cam }) {
     fetch(`${CAM_BASE}${cam.trechos}?ini=${d0}&fim=${Math.min(agora, d0 + 86400)}`).then(r => r.json()).then(d => vivo && setTre(d.trechos || [])).catch(() => {});
     return () => { vivo = false; };
   }, [off]);
-  const assiste = (a, b, titulo) => { setErro(""); const a2 = Math.max(a, agora - dias * 86400), b2 = Math.min(b, agora - 20, a2 + 3600); if (b2 - a2 < 20) { setErro("Ainda não tem gravação desse horário."); return; } setVideo({ tipo: "grav", url: `${CAM_BASE}${cam.vod}/${a2}-${b2}/master.m3u8`, titulo }); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const assiste = (a, b, titulo) => { setErro(""); const a2 = Math.max(a, agora - dias * 86400), b2 = Math.min(b, agora - 20, a2 + 3600); if (b2 - a2 < 20) { setErro("Ainda não tem gravação desse horário."); return; } setVideo({ tipo: "grav", url: `${CAM_BASE}${cam.vod}/${a2}-${b2}/master.m3u8`, titulo, a: a2, b: b2 }); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const tocaFaixa = (e) => {
     const r = e.currentTarget.getBoundingClientRect(); const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     const t = d0 + Math.floor(x * 86400 / 60) * 60;
@@ -1569,6 +1593,10 @@ function GravacoesCam({ cam }) {
           <span style={{ color: C.t, fontSize: 14, fontWeight: 700 }}>{video.titulo}</span>
           <button onClick={() => setVideo(null)} style={chipSt(false)}>✕ Fechar</button>
         </div>
+        {(video.tipo === "clip" || cam.baixar) && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <BotaoBaixar url={video.tipo === "clip" ? `${video.url}?baixar=1` : `${CAM_BASE}${cam.baixar}/${video.a}-${Math.min(video.b, video.a + 900)}.mp4`} nome={nomeArq(cam, video.a)} />
+          {video.tipo === "grav" && video.b - video.a > 900 && <small style={{ color: C.s, fontSize: 12 }}>Baixa os primeiros 15 min (a partir de {hhmm(video.a)}).</small>}
+        </div>}
       </div>}
       {erro && <p style={{ color: C.r, fontSize: 14, margin: 0 }}>{erro}</p>}
 
@@ -1604,7 +1632,7 @@ function GravacoesCam({ cam }) {
             <span style={{ display: "block", color: C.s, fontSize: 13 }}>{hhmm(e.inicio)}{e.fim ? ` · ${Math.max(1, Math.round((e.fim - e.inicio)))} s` : " · acontecendo agora"}</span>
           </span>
           <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {e.fim && e.clip ? <button onClick={() => { setErro(""); setVideo({ tipo: "clip", url: `${CAM_BASE}${cam.eventos}/${e.id}/clip.mp4`, poster: `${CAM_BASE}${cam.eventos}/${e.id}/snap.jpg`, titulo: `${NOMES_EV[e.rotulo] || e.rotulo} às ${hhmm(e.inicio)}` }); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ ...chipSt(true), padding: "6px 12px", minHeight: 34 }}>▶ Ver</button> : null}
+            {e.fim && e.clip ? <button onClick={() => { setErro(""); setVideo({ tipo: "clip", url: `${CAM_BASE}${cam.eventos}/${e.id}/clip.mp4`, poster: `${CAM_BASE}${cam.eventos}/${e.id}/snap.jpg`, titulo: `${NOMES_EV[e.rotulo] || e.rotulo} às ${hhmm(e.inicio)}`, a: Math.floor(e.inicio) }); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ ...chipSt(true), padding: "6px 12px", minHeight: 34 }}>▶ Ver</button> : null}
             <button onClick={() => assiste(Math.floor(e.inicio) - 30, Math.floor(e.inicio) + 600, `Gravação a partir de ${hhmm(e.inicio - 30)}`)} style={{ ...chipSt(false), padding: "6px 12px", minHeight: 34, fontSize: 13 }}>Antes e depois</button>
           </span>
         </div>
