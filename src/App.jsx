@@ -1498,12 +1498,49 @@ const carregaHls = (src) => {
 const tocaNativo = () => { try { return !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl"); } catch (e) { return false; } };
 const horaCam = ts => new Date(ts * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-function PlayerCam({ src, player, som, aoErro }) {
+const CSS_CV = `@keyframes cvGira{to{transform:rotate(360deg)}}
+.cv-cheio video{width:100%!important;height:100%!important;aspect-ratio:auto!important;border-radius:0!important;object-fit:contain;background:#000}
+video::-webkit-media-controls-fullscreen-button{display:none!important}`;
+function CaixaVideo({ children, carregando, texto }) {
+  const [cheio, setCheio] = useState(false);
+  const [deitar, setDeitar] = useState(true);
+  const [empe, setEmpe] = useState(typeof window !== "undefined" && window.innerHeight > window.innerWidth);
+  useEffect(() => {
+    if (!cheio) return;
+    const med = () => setEmpe(window.innerHeight > window.innerWidth);
+    const volta = () => setCheio(false);
+    try { history.pushState({ telaCheia: 1 }, ""); } catch (e) {}
+    window.addEventListener("popstate", volta); window.addEventListener("resize", med); med();
+    const ov = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("popstate", volta); window.removeEventListener("resize", med); document.body.style.overflow = ov; };
+  }, [cheio]);
+  const fecha = () => { try { if (history.state && history.state.telaCheia) { history.back(); return; } } catch (e) {} setCheio(false); };
+  const gira = cheio && deitar && empe;
+  const bt = { position: "absolute", zIndex: 3, width: 46, height: 46, borderRadius: "50%", border: "none", background: "rgba(0,0,0,.6)", color: "#fff", fontSize: 22, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontFamily: "inherit" };
+  const carga = carregando && <div style={{ position: "absolute", inset: 0, zIndex: 2, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, background: "rgba(0,0,0,.55)", color: "#fff", borderRadius: cheio ? 0 : 14, pointerEvents: "none", textAlign: "center", padding: 12 }}>
+    <span style={{ width: 38, height: 38, border: "4px solid rgba(255,255,255,.3)", borderTopColor: "#FFD633", borderRadius: "50%", animation: "cvGira .9s linear infinite" }} />
+    <b style={{ fontSize: 15 }}>Carregando…</b>{texto && <span style={{ fontSize: 13, opacity: .85 }}>{texto}</span>}</div>;
+  return (
+    <div className={cheio ? "cv-cheio" : ""} style={cheio ? { position: "fixed", inset: 0, zIndex: 10000, background: "#000" } : { position: "relative" }}>
+      <style>{CSS_CV}</style>
+      <div style={gira ? { position: "absolute", top: "50%", left: "50%", width: "100vh", height: "100vw", transform: "translate(-50%,-50%) rotate(90deg)" } : cheio ? { position: "absolute", inset: 0 } : { position: "relative" }}>
+        {children}{carga}
+        {cheio
+          ? <><button onClick={fecha} aria-label="Sair da tela cheia" style={{ ...bt, top: 14, right: 14 }}>✕</button>
+              {empe && <button onClick={() => setDeitar(!deitar)} aria-label="Girar" style={{ ...bt, top: 14, right: 70, fontSize: 20 }}>⟲</button>}</>
+          : <button onClick={() => setCheio(true)} aria-label="Tela cheia" style={{ ...bt, top: 8, right: 8, width: 40, height: 40, fontSize: 18 }}>⛶</button>}
+      </div>
+    </div>
+  );
+}
+
+function PlayerCam({ src, player, som, aoErro, aoTocar }) {
   const ref = useRef(null);
   useEffect(() => {
     const v = ref.current; if (!v || !src) return;
     let h = null, vivo = true;
     v.muted = !som;
+    const tocou = () => aoTocar && aoTocar(); v.addEventListener("playing", tocou);
     const tenta = () => v.play().catch(() => { if (!v.muted) { v.muted = true; v.play().catch(() => {}); } });
     if (tocaNativo()) { v.src = src; tenta(); }
     else carregaHls(player).then(() => {
@@ -1513,10 +1550,10 @@ function PlayerCam({ src, player, som, aoErro }) {
       h.on(window.Hls.Events.ERROR, (_, d) => { if (d.fatal) aoErro && aoErro("Câmera sem sinal agora. Tente de novo em instantes."); });
       h.loadSource(src); h.attachMedia(v); h.on(window.Hls.Events.MANIFEST_PARSED, tenta);
     }).catch(() => aoErro && aoErro("Não carregou o player."));
-    return () => { vivo = false; if (h) h.destroy(); v.removeAttribute("src"); try { v.load(); } catch (e) {} };
+    return () => { vivo = false; v.removeEventListener("playing", tocou); if (h) h.destroy(); v.removeAttribute("src"); try { v.load(); } catch (e) {} };
   }, [src]);
   useEffect(() => { if (ref.current) ref.current.muted = !som; }, [som]);
-  return <video ref={ref} playsInline autoPlay muted controls style={{ width: "100%", aspectRatio: "16/9", background: "#000", display: "block", borderRadius: 14 }} />;
+  return <video ref={ref} playsInline autoPlay muted controls controlsList="nofullscreen noremoteplayback" disablePictureInPicture style={{ width: "100%", aspectRatio: "16/9", background: "#000", display: "block", borderRadius: 14 }} />;
 }
 
 
@@ -1562,6 +1599,9 @@ function GravacoesCam({ cam }) {
   const [tre, setTre] = useState([]);
   const [video, setVideo] = useState(null);   // {tipo:"clip"|"grav", url, poster, titulo}
   const [erro, setErro] = useState("");
+  const [carregando, setCarregando] = useState(false);
+  const topo = useRef(null);
+  const mostra = (v) => { setErro(""); setVideo(v); setCarregando(true); setTimeout(() => { try { topo.current && topo.current.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 30); };
   const d0 = inicioDia(off), agora = Math.floor(Date.now() / 1000);
   const ini = hora === "" ? d0 : d0 + Number(hora) * 3600, fim = Math.min(agora, hora === "" ? d0 + 86400 : ini + 3600);
   useEffect(() => {
@@ -1574,7 +1614,7 @@ function GravacoesCam({ cam }) {
     fetch(`${CAM_BASE}${cam.trechos}?ini=${d0}&fim=${Math.min(agora, d0 + 86400)}`).then(r => r.json()).then(d => vivo && setTre(d.trechos || [])).catch(() => {});
     return () => { vivo = false; };
   }, [off]);
-  const assiste = (a, b, titulo) => { setErro(""); const a2 = Math.max(a, agora - dias * 86400), b2 = Math.min(b, agora - 20, a2 + 3600); if (b2 - a2 < 20) { setErro("Ainda não tem gravação desse horário."); return; } setVideo({ tipo: "grav", url: `${CAM_BASE}${cam.vod}/${a2}-${b2}/master.m3u8`, titulo, a: a2, b: b2 }); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const assiste = (a, b, titulo, evId) => { setErro(""); const a2 = Math.max(a, agora - dias * 86400), b2 = Math.min(b, agora - 20, a2 + 3600); if (b2 - a2 < 20) { setErro("Ainda não tem gravação desse horário."); return; } mostra({ tipo: "grav", url: `${CAM_BASE}${cam.vod}/${a2}-${b2}/master.m3u8`, titulo, a: a2, b: b2, id: evId }); };
   const tocaFaixa = (e) => {
     const r = e.currentTarget.getBoundingClientRect(); const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     const t = d0 + Math.floor(x * 86400 / 60) * 60;
@@ -1585,17 +1625,21 @@ function GravacoesCam({ cam }) {
   const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div ref={topo} style={{ scrollMarginTop: 12 }} />
       {video && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {video.tipo === "clip"
-          ? <video key={video.url} src={video.url} poster={video.poster} controls playsInline autoPlay style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 14 }} />
-          : <PlayerCam key={video.url} src={video.url} player={`${CAM_BASE}${cam.player}`} som={true} aoErro={() => setErro("Não achei gravação nesse horário.")} />}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <span style={{ color: C.t, fontSize: 14, fontWeight: 700 }}>{video.titulo}</span>
-          <button onClick={() => setVideo(null)} style={chipSt(false)}>✕ Fechar</button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, background: C.y, color: C.navy, borderRadius: 12, padding: "8px 12px" }}>
+          <span style={{ fontSize: 16 }}>{carregando ? "⏳" : "▶"}</span>
+          <span style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.3 }}><b>{carregando ? "Abrindo" : "Vendo agora"}:</b> {video.titulo}<span style={{ display: "block", fontSize: 12, opacity: .8 }}>{nomeDia(off)}{video.clipe ? " · clipe do movimento" : " · gravação"}</span></span>
+          <button onClick={() => { setVideo(null); setCarregando(false); }} aria-label="Fechar vídeo" style={{ background: "rgba(0,0,0,.12)", border: "none", borderRadius: 999, width: 34, height: 34, fontSize: 16, color: C.navy, cursor: "pointer", flex: "none" }}>✕</button>
         </div>
-        {(video.tipo === "clip" || cam.baixar) && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <BotaoBaixar url={video.tipo === "clip" ? `${video.url}?baixar=1` : `${CAM_BASE}${cam.baixar}/${video.a}-${Math.min(video.b, video.a + 900)}.mp4`} nome={nomeArq(cam, video.a)} />
-          {video.tipo === "grav" && video.b - video.a > 900 && <small style={{ color: C.s, fontSize: 12 }}>Baixa os primeiros 15 min (a partir de {hhmm(video.a)}).</small>}
+        <CaixaVideo carregando={carregando} texto={video.titulo}>
+          {video.tipo === "clip"
+            ? <video key={video.url} src={video.url} poster={video.poster} controls controlsList="nofullscreen noremoteplayback" disablePictureInPicture playsInline autoPlay onPlaying={() => setCarregando(false)} onError={() => { setCarregando(false); setErro("Não deu para abrir esse vídeo."); }} style={{ width: "100%", aspectRatio: "16/9", background: "#000", display: "block", borderRadius: 14 }} />
+            : <PlayerCam key={video.url} src={video.url} player={`${CAM_BASE}${cam.player}`} som={true} aoTocar={() => setCarregando(false)} aoErro={() => { setCarregando(false); setErro("Não achei gravação nesse horário."); }} />}
+        </CaixaVideo>
+        {(video.baixar || cam.baixar) && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <BotaoBaixar url={video.baixar || `${CAM_BASE}${cam.baixar}/${video.a}-${Math.min(video.b, video.a + 900)}.mp4`} nome={nomeArq(cam, video.a)} />
+          {!video.baixar && video.b - video.a > 900 && <small style={{ color: C.s, fontSize: 12 }}>Baixa os primeiros 15 min (a partir de {hhmm(video.a)}).</small>}
         </div>}
       </div>}
       {erro && <p style={{ color: C.r, fontSize: 14, margin: 0 }}>{erro}</p>}
@@ -1625,15 +1669,16 @@ function GravacoesCam({ cam }) {
       {evs === null && <><Osso h={70} r={12} /><Osso h={70} r={12} /></>}
       {evs && !evs.length && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>Nenhum movimento {hora === "" ? "nesse dia" : "nesse horário"}{tipo ? ` de ${NOMES_EV[tipo].toLowerCase()}` : ""}.</p>}
       {evs && evs.map(e => (
-        <div key={e.id} style={{ ...card, display: "flex", gap: 12, alignItems: "center", padding: 8 }}>
+        <div key={e.id} style={{ ...card, display: "flex", gap: 12, alignItems: "center", padding: 8, ...(video && video.id === e.id ? { border: `2px solid ${C.yd}`, background: `rgba(${C.yRgb},0.12)` } : {}) }}>
           <img src={`${CAM_BASE}${cam.eventos}/${e.id}/thumb.jpg`} alt="" loading="lazy" style={{ width: 96, height: 54, objectFit: "cover", borderRadius: 8, background: "#000", flex: "none" }} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <b style={{ color: C.t, fontSize: 15 }}>{NOMES_EV[e.rotulo] || e.rotulo}</b>{e.placa ? <span style={{ color: C.t, fontSize: 13, fontWeight: 700, marginLeft: 6, border: `2px solid ${C.navy}`, borderRadius: 4, padding: "0 4px" }}>{e.placa}</span> : null}
             <span style={{ display: "block", color: C.s, fontSize: 13 }}>{hhmm(e.inicio)}{e.fim ? ` · ${Math.max(1, Math.round((e.fim - e.inicio)))} s` : " · acontecendo agora"}</span>
+            {video && video.id === e.id && <span style={{ display: "inline-block", marginTop: 3, background: C.yd, color: C.navy, borderRadius: 6, padding: "1px 6px", fontSize: 12, fontWeight: 800 }}>{carregando ? "⏳ abrindo" : "▶ vendo agora"}</span>}
           </span>
           <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {e.fim && e.clip ? <button onClick={() => { setErro(""); setVideo({ tipo: "clip", url: `${CAM_BASE}${cam.eventos}/${e.id}/clip.mp4`, poster: `${CAM_BASE}${cam.eventos}/${e.id}/snap.jpg`, titulo: `${NOMES_EV[e.rotulo] || e.rotulo} às ${hhmm(e.inicio)}`, a: Math.floor(e.inicio) }); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ ...chipSt(true), padding: "6px 12px", minHeight: 34 }}>▶ Ver</button> : null}
-            <button onClick={() => assiste(Math.floor(e.inicio) - 30, Math.floor(e.inicio) + 600, `Gravação a partir de ${hhmm(e.inicio - 30)}`)} style={{ ...chipSt(false), padding: "6px 12px", minHeight: 34, fontSize: 13 }}>Antes e depois</button>
+            {e.fim && e.clip ? <button onClick={() => { const a = Math.floor(e.inicio) - 3, b = Math.min(Math.ceil(e.fim || agora) + 3, a + 3600); mostra({ tipo: "grav", clipe: true, id: e.id, url: `${CAM_BASE}${cam.vod}/${a}-${b}/master.m3u8`, baixar: `${CAM_BASE}${cam.eventos}/${e.id}/clip.mp4?baixar=1`, titulo: `${NOMES_EV[e.rotulo] || e.rotulo} às ${hhmm(e.inicio)}`, a, b }); }} style={{ ...chipSt(true), padding: "6px 12px", minHeight: 34 }}>▶ Ver</button> : null}
+            <button onClick={() => assiste(Math.floor(e.inicio) - 30, Math.floor(e.inicio) + 600, `${NOMES_EV[e.rotulo] || e.rotulo} às ${hhmm(e.inicio)} · antes e depois`, e.id)} style={{ ...chipSt(false), padding: "6px 12px", minHeight: 34, fontSize: 13 }}>Antes e depois</button>
           </span>
         </div>
       ))}
@@ -1812,7 +1857,7 @@ function MinhasCameras({ goBack, cliente }) {
         <div style={{ display: "flex", background: C.surf2, borderRadius: 14, padding: 4, gap: 4 }}>
           {abas.map(([k, n]) => <button key={k} onClick={() => setAba(k)} style={{ flex: 1, border: "none", borderRadius: 11, padding: "10px 4px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: aba === k ? C.card : "transparent", color: aba === k ? C.t : C.s, boxShadow: aba === k ? "0 1px 4px rgba(0,0,0,.12)" : "none" }}>{n}</button>)}
         </div>
-        {aba === "vivo" && <><PlayerCam key={src} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} />
+        {aba === "vivo" && <><CaixaVideo><PlayerCam key={src} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} /></CaixaVideo>
           {erroVideo && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>{erroVideo}</p>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button onClick={() => setLeve(true)} style={chip(leve)}>Leve</button>
