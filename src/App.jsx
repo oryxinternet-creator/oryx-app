@@ -1496,6 +1496,9 @@ const carregaHls = (src) => {
   return hlsCarregando;
 };
 const tocaNativo = () => { try { return !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl"); } catch (e) { return false; } };
+// iPhone/iPad/Safari: o player do aparelho é o melhor. No Android o player do aparelho trava na gravação do Frigate (fica em 0:00): usa o hls.js.
+const ehApple = () => { try { const u = navigator.userAgent; return /iPad|iPhone|iPod/.test(u) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(u)) || (/Safari/.test(u) && !/Chrome|Chromium|Android/.test(u)); } catch (e) { return false; } };
+const temMSE = () => typeof window !== "undefined" && !!(window.MediaSource || window.ManagedMediaSource);
 const horaCam = ts => new Date(ts * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 const CSS_CV = `@keyframes cvGira{to{transform:rotate(360deg)}}
@@ -1538,7 +1541,7 @@ function CaixaVideo({ children, carregando, texto }) {
   );
 }
 
-function PlayerCam({ src, player, som, aoErro, aoTocar }) {
+function PlayerCam({ src, player, som, aoErro, aoTocar, gravacao }) {
   const ref = useRef(null);
   useEffect(() => {
     const v = ref.current; if (!v || !src) return;
@@ -1546,12 +1549,19 @@ function PlayerCam({ src, player, som, aoErro, aoTocar }) {
     v.muted = !som;
     const tocou = () => aoTocar && aoTocar(); v.addEventListener("playing", tocou);
     const tenta = () => v.play().catch(() => { if (!v.muted) { v.muted = true; v.play().catch(() => {}); } });
-    if (tocaNativo()) { v.src = src; tenta(); }
+    const nativo = gravacao ? (ehApple() || !temMSE()) && tocaNativo() : tocaNativo();
+    if (nativo) { v.src = src; tenta(); }
     else carregaHls(player).then(() => {
       if (!vivo) return;
       if (!window.Hls || !window.Hls.isSupported()) { aoErro && aoErro("Este celular não toca vídeo ao vivo."); return; }
-      h = new window.Hls({ lowLatencyMode: false, liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 5, manifestLoadingMaxRetry: 6, levelLoadingMaxRetry: 6, fragLoadingMaxRetry: 6 });
-      h.on(window.Hls.Events.ERROR, (_, d) => { if (d.fatal) aoErro && aoErro("Câmera sem sinal agora. Tente de novo em instantes."); });
+      h = new window.Hls(gravacao ? { lowLatencyMode: false, manifestLoadingMaxRetry: 4, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, maxBufferLength: 20 }
+        : { lowLatencyMode: false, liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 5, manifestLoadingMaxRetry: 6, levelLoadingMaxRetry: 6, fragLoadingMaxRetry: 6 });
+      let recuperou = 0;
+      h.on(window.Hls.Events.ERROR, (_, d) => {
+        if (!d.fatal) return;
+        if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && recuperou++ < 2) { h.recoverMediaError(); return; }  // erro de decodificação: tenta de novo antes de desistir
+        aoErro && aoErro(gravacao ? "Não consegui tocar essa gravação." : "Câmera sem sinal agora. Tente de novo em instantes.");
+      });
       h.loadSource(src); h.attachMedia(v); h.on(window.Hls.Events.MANIFEST_PARSED, tenta);
     }).catch(() => aoErro && aoErro("Não carregou o player."));
     return () => { vivo = false; v.removeEventListener("playing", tocou); if (h) h.destroy(); v.removeAttribute("src"); try { v.load(); } catch (e) {} };
@@ -1639,7 +1649,7 @@ function GravacoesCam({ cam }) {
         <CaixaVideo carregando={carregando} texto={video.titulo}>
           {video.tipo === "clip"
             ? <video key={video.url} src={video.url} poster={video.poster} controls controlsList="nofullscreen noremoteplayback" disablePictureInPicture playsInline autoPlay onPlaying={() => setCarregando(false)} onError={() => { setCarregando(false); setErro("Não deu para abrir esse vídeo."); }} style={{ width: "100%", aspectRatio: "16/9", background: "#000", display: "block", borderRadius: 14 }} />
-            : <PlayerCam key={video.url} src={video.url} player={`${CAM_BASE}${cam.player}`} som={true} aoTocar={() => setCarregando(false)} aoErro={() => { setCarregando(false); setErro("Não achei gravação nesse horário."); }} />}
+            : <PlayerCam key={video.url} src={video.url} player={`${CAM_BASE}${cam.player}`} som={true} gravacao aoTocar={() => setCarregando(false)} aoErro={() => { setCarregando(false); setErro("Não achei gravação nesse horário."); }} />}
         </CaixaVideo>
         {(video.baixar || cam.baixar) && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <BotaoBaixar url={video.baixar || `${CAM_BASE}${cam.baixar}/${video.a}-${Math.min(video.b, video.a + 900)}.mp4`} nome={nomeArq(cam, video.a)} />
