@@ -1516,6 +1516,7 @@ function CaixaVideo({ children, carregando, texto }) {
   }, [cheio]);
   const fecha = () => { try { if (history.state && history.state.telaCheia) { history.back(); return; } } catch (e) {} setCheio(false); };
   const gira = cheio && deitar && empe;
+  const pilula = { zIndex: 4, height: 48, padding: "0 18px", borderRadius: 999, border: "2px solid rgba(255,255,255,.85)", background: "rgba(0,0,0,.7)", color: "#fff", fontSize: 16, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
   const bt = { position: "absolute", zIndex: 3, width: 46, height: 46, borderRadius: "50%", border: "none", background: "rgba(0,0,0,.6)", color: "#fff", fontSize: 22, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontFamily: "inherit" };
   const carga = carregando && <div style={{ position: "absolute", inset: 0, zIndex: 2, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, background: "rgba(0,0,0,.55)", color: "#fff", borderRadius: cheio ? 0 : 14, pointerEvents: "none", textAlign: "center", padding: 12 }}>
     <span style={{ width: 38, height: 38, border: "4px solid rgba(255,255,255,.3)", borderTopColor: "#FFD633", borderRadius: "50%", animation: "cvGira .9s linear infinite" }} />
@@ -1526,10 +1527,13 @@ function CaixaVideo({ children, carregando, texto }) {
       <div style={gira ? { position: "absolute", top: "50%", left: "50%", width: "100vh", height: "100vw", transform: "translate(-50%,-50%) rotate(90deg)" } : cheio ? { position: "absolute", inset: 0 } : { position: "relative" }}>
         {children}{carga}
         {cheio
-          ? <><button onClick={fecha} aria-label="Sair da tela cheia" style={{ ...bt, top: 14, right: 14 }}>✕</button>
-              {empe && <button onClick={() => setDeitar(!deitar)} aria-label="Girar" style={{ ...bt, top: 14, right: 70, fontSize: 20 }}>⟲</button>}</>
+          ? <button onClick={fecha} aria-label="Sair da tela cheia" style={{ ...pilula, position: "absolute", top: gira ? 14 : "calc(14px + env(safe-area-inset-top))", right: gira ? 14 : "calc(14px + env(safe-area-inset-right))" }}>✕ Fechar</button>
           : <button onClick={() => setCheio(true)} aria-label="Tela cheia" style={{ ...bt, top: 8, right: 8, width: 40, height: 40, fontSize: 18 }}>⛶</button>}
       </div>
+      {cheio && <div style={{ position: "fixed", zIndex: 10001, top: "calc(10px + env(safe-area-inset-top))", left: "calc(10px + env(safe-area-inset-left))", display: "flex", gap: 8 }}>
+        <button onClick={fecha} aria-label="Fechar" style={pilula}>✕ Fechar</button>
+        {empe && <button onClick={() => setDeitar(!deitar)} aria-label="Girar" style={{ ...pilula, padding: "0 14px" }}>⟲ {deitar ? "Em pé" : "Deitar"}</button>}
+      </div>}
     </div>
   );
 }
