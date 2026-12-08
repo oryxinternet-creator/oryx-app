@@ -1519,6 +1519,233 @@ function PlayerCam({ src, player, som, aoErro }) {
   return <video ref={ref} playsInline autoPlay muted controls style={{ width: "100%", aspectRatio: "16/9", background: "#000", display: "block", borderRadius: 14 }} />;
 }
 
+
+// ── Gravações: filtro por dia, hora e tipo + gravação de qualquer horário (HLS do Frigate) ──
+const NOMES_EV = { pessoa: "Pessoa", carro: "Carro", moto: "Moto", cachorro: "Cachorro", gato: "Gato" };
+const DIAS_SEM = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const inicioDia = (off) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - off); return Math.floor(d.getTime() / 1000); };
+const hhmm = ts => new Date(ts * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const nomeDia = (off) => { if (off === 0) return "Hoje"; if (off === 1) return "Ontem"; const d = new Date(inicioDia(off) * 1000); return `${DIAS_SEM[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const chipSt = (ativo) => ({ background: ativo ? C.y : "transparent", color: ativo ? C.navy : C.t, border: `1.5px solid ${ativo ? C.y : C.line2}`, borderRadius: 999, padding: "8px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 40, whiteSpace: "nowrap", fontFamily: "inherit" });
+const rolaX = { display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, WebkitOverflowScrolling: "touch", scrollbarWidth: "none" };
+
+function GravacoesCam({ cam }) {
+  const dias = Math.max(1, Math.min(30, cam.dias || 3));
+  const [off, setOff] = useState(0);
+  const [hora, setHora] = useState("");       // "" = dia todo
+  const [tipo, setTipo] = useState("");
+  const [evs, setEvs] = useState(null);
+  const [tre, setTre] = useState([]);
+  const [video, setVideo] = useState(null);   // {tipo:"clip"|"grav", url, poster, titulo}
+  const [erro, setErro] = useState("");
+  const d0 = inicioDia(off), agora = Math.floor(Date.now() / 1000);
+  const ini = hora === "" ? d0 : d0 + Number(hora) * 3600, fim = Math.min(agora, hora === "" ? d0 + 86400 : ini + 3600);
+  useEffect(() => {
+    let vivo = true; setEvs(null);
+    fetch(`${CAM_BASE}${cam.eventos}?ini=${ini}&fim=${fim}${tipo ? "&tipo=" + tipo : ""}`).then(r => r.json()).then(d => vivo && setEvs((d.eventos || []).sort((a, b) => b.inicio - a.inicio))).catch(() => vivo && setEvs([]));
+    return () => { vivo = false; };
+  }, [off, hora, tipo]);
+  useEffect(() => {
+    let vivo = true; setTre([]);
+    fetch(`${CAM_BASE}${cam.trechos}?ini=${d0}&fim=${Math.min(agora, d0 + 86400)}`).then(r => r.json()).then(d => vivo && setTre(d.trechos || [])).catch(() => {});
+    return () => { vivo = false; };
+  }, [off]);
+  const assiste = (a, b, titulo) => { setErro(""); const a2 = Math.max(a, agora - dias * 86400), b2 = Math.min(b, agora - 20, a2 + 3600); if (b2 - a2 < 20) { setErro("Ainda não tem gravação desse horário."); return; } setVideo({ tipo: "grav", url: `${CAM_BASE}${cam.vod}/${a2}-${b2}/master.m3u8`, titulo }); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const tocaFaixa = (e) => {
+    const r = e.currentTarget.getBoundingClientRect(); const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    const t = d0 + Math.floor(x * 86400 / 60) * 60;
+    if (t > agora) return;
+    assiste(t, t + 1800, `${nomeDia(off)} a partir de ${hhmm(t)}`);
+  };
+  const temGrav = (a, b) => tre.some(([x, y]) => x < b && y > a);
+  const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {video && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {video.tipo === "clip"
+          ? <video key={video.url} src={video.url} poster={video.poster} controls playsInline autoPlay style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 14 }} />
+          : <PlayerCam key={video.url} src={video.url} player={`${CAM_BASE}${cam.player}`} som={true} aoErro={() => setErro("Não achei gravação nesse horário.")} />}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <span style={{ color: C.t, fontSize: 14, fontWeight: 700 }}>{video.titulo}</span>
+          <button onClick={() => setVideo(null)} style={chipSt(false)}>✕ Fechar</button>
+        </div>
+      </div>}
+      {erro && <p style={{ color: C.r, fontSize: 14, margin: 0 }}>{erro}</p>}
+
+      <div style={rolaX}>{Array.from({ length: dias }, (_, i) => <button key={i} onClick={() => { setOff(i); setVideo(null); }} style={chipSt(off === i)}>{nomeDia(i)}</button>)}</div>
+
+      <div style={{ ...card, padding: "12px 12px 8px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", color: C.s, fontSize: 12, marginBottom: 6 }}><span>Toque na faixa para assistir daquele horário</span><span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><i style={{ width: 10, height: 10, borderRadius: 2, background: C.yd, display: "inline-block" }} />gravado</span></div>
+        <div onClick={tocaFaixa} style={{ position: "relative", height: 34, borderRadius: 8, background: C.surf2, cursor: "pointer", overflow: "hidden" }}>
+          {tre.map(([a, b], i) => <span key={i} style={{ position: "absolute", top: 0, bottom: 0, left: `${(a - d0) / 864}%`, width: `${Math.max(0.25, (b - a) / 864)}%`, background: C.yd }} />)}
+          {hora !== "" && <span style={{ position: "absolute", top: 0, bottom: 0, left: `${Number(hora) * 100 / 24}%`, width: `${100 / 24}%`, border: `2px solid ${C.navy}`, borderRadius: 4, boxSizing: "border-box" }} />}
+          {off === 0 && <span style={{ position: "absolute", top: 0, bottom: 0, left: `${(agora - d0) / 864}%`, width: 2, background: C.r }} />}
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", color: C.s, fontSize: 11, marginTop: 4 }}>{["0h", "6h", "12h", "18h", "24h"].map(x => <span key={x}>{x}</span>)}</div>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <select value={hora} onChange={e => setHora(e.target.value)} style={{ flex: 1, minHeight: 44, borderRadius: 12, border: `1.5px solid ${C.line2}`, background: C.card, color: C.t, fontSize: 15, padding: "0 12px", fontFamily: "inherit" }}>
+          <option value="">🕒 O dia todo</option>
+          {Array.from({ length: 24 }, (_, h) => (off > 0 || d0 + h * 3600 <= agora) && <option key={h} value={h}>{String(h).padStart(2, "0")}:00 até {String(h).padStart(2, "0")}:59</option>)}
+        </select>
+        {hora !== "" && <button onClick={() => assiste(ini, ini + 3600, `${nomeDia(off)} das ${String(hora).padStart(2, "0")}h`)} disabled={!temGrav(ini, ini + 3600)} style={{ ...chipSt(true), opacity: temGrav(ini, ini + 3600) ? 1 : 0.45 }}>▶ Assistir a hora</button>}
+      </div>
+      <div style={rolaX}>{[["", "Tudo"], ["pessoa", "🧍 Pessoa"], ["carro", "🚗 Carro"], ["moto", "🏍 Moto"], ["cachorro", "🐕 Cachorro"], ["gato", "🐈 Gato"]].map(([k, n]) => <button key={k} onClick={() => setTipo(k)} style={chipSt(tipo === k)}>{n}</button>)}</div>
+
+      <h3 style={{ color: C.t, fontSize: 16, fontWeight: 700, margin: "4px 0 0" }}>Movimentos {evs ? `(${evs.length}${evs.length >= 300 ? "+" : ""})` : ""}</h3>
+      {evs === null && <><Osso h={70} r={12} /><Osso h={70} r={12} /></>}
+      {evs && !evs.length && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>Nenhum movimento {hora === "" ? "nesse dia" : "nesse horário"}{tipo ? ` de ${NOMES_EV[tipo].toLowerCase()}` : ""}.</p>}
+      {evs && evs.map(e => (
+        <div key={e.id} style={{ ...card, display: "flex", gap: 12, alignItems: "center", padding: 8 }}>
+          <img src={`${CAM_BASE}${cam.eventos}/${e.id}/thumb.jpg`} alt="" loading="lazy" style={{ width: 96, height: 54, objectFit: "cover", borderRadius: 8, background: "#000", flex: "none" }} />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b style={{ color: C.t, fontSize: 15 }}>{NOMES_EV[e.rotulo] || e.rotulo}</b>{e.placa ? <span style={{ color: C.t, fontSize: 13, fontWeight: 700, marginLeft: 6, border: `2px solid ${C.navy}`, borderRadius: 4, padding: "0 4px" }}>{e.placa}</span> : null}
+            <span style={{ display: "block", color: C.s, fontSize: 13 }}>{hhmm(e.inicio)}{e.fim ? ` · ${Math.max(1, Math.round((e.fim - e.inicio)))} s` : " · acontecendo agora"}</span>
+          </span>
+          <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {e.fim && e.clip ? <button onClick={() => { setErro(""); setVideo({ tipo: "clip", url: `${CAM_BASE}${cam.eventos}/${e.id}/clip.mp4`, poster: `${CAM_BASE}${cam.eventos}/${e.id}/snap.jpg`, titulo: `${NOMES_EV[e.rotulo] || e.rotulo} às ${hhmm(e.inicio)}` }); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ ...chipSt(true), padding: "6px 12px", minHeight: 34 }}>▶ Ver</button> : null}
+            <button onClick={() => assiste(Math.floor(e.inicio) - 30, Math.floor(e.inicio) + 600, `Gravação a partir de ${hhmm(e.inicio - 30)}`)} style={{ ...chipSt(false), padding: "6px 12px", minHeight: 34, fontSize: 13 }}>Antes e depois</button>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Alertas do cliente: área (polígono) ou linha desenhada em cima da imagem da câmera ──
+const OBJ_ALERTA = [["person", "🧍 Pessoa"], ["car", "🚗 Carro"], ["motorcycle", "🏍 Moto"], ["dog", "🐕 Cachorro"], ["cat", "🐈 Gato"]];
+const DIAS_ALERTA = [[0, "Seg"], [1, "Ter"], [2, "Qua"], [3, "Qui"], [4, "Sex"], [5, "Sáb"], [6, "Dom"]];
+const NUM_KEY = "oryx_cam_alerta_num";
+async function camPost(caminho, corpo) {
+  const r = await fetch(`${CAM_BASE}${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessao: SESSAO, ...corpo }) });
+  if (r.status === 401) { aoExpirarSessao(); throw new Error("Sessão expirada."); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) throw new Error(d.mensagem || "Não deu certo (" + r.status + ")");
+  return d;
+}
+
+function EditorAlerta({ cam, regra, aoSalvar, aoCancelar }) {
+  const [tipo, setTipo] = useState(regra ? regra.tipo : "area");
+  const [pts, setPts] = useState(regra ? regra.pontos : []);
+  const [nome, setNome] = useState(regra ? regra.nome : "");
+  const [obj, setObj] = useState(regra ? regra.objetos : ["person"]);
+  const [dias, setDias] = useState(regra ? regra.dias : [0, 1, 2, 3, 4, 5, 6]);
+  const [diaTodo, setDiaTodo] = useState(regra ? regra.hora_ini === regra.hora_fim : true);
+  const [hi, setHi] = useState(regra && regra.hora_ini !== regra.hora_fim ? regra.hora_ini : "22:00");
+  const [hf, setHf] = useState(regra && regra.hora_ini !== regra.hora_fim ? regra.hora_fim : "06:00");
+  const [perm, setPerm] = useState(regra ? regra.permanencia : 0);
+  const [num, setNum] = useState(regra ? (regra.numeros || "").split(",")[0] : (localStorage.getItem(NUM_KEY) || ""));
+  const [salvando, setSalvando] = useState(false);
+  const [msg, setMsg] = useState("");
+  const foto = useRef(`${CAM_BASE}${cam.foto}?t=${Date.now()}`).current;
+  const toca = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const p = [+(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))).toFixed(4), +(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))).toFixed(4)];
+    setPts(tipo === "linha" ? (pts.length >= 2 ? [p] : [...pts, p]) : (pts.length >= 20 ? pts : [...pts, p]));
+  };
+  const troca = (lista, set, v) => set(lista.includes(v) ? lista.filter(x => x !== v) : [...lista, v]);
+  const pronto = tipo === "linha" ? pts.length === 2 : pts.length >= 3;
+  async function salvar() {
+    setMsg("");
+    if (!pronto) return setMsg(tipo === "linha" ? "Toque em 2 pontos na imagem para fazer a linha." : "Toque em pelo menos 3 pontos na imagem para marcar a área.");
+    if (!obj.length) return setMsg("Escolha o que deve gerar o aviso.");
+    if (!dias.length) return setMsg("Escolha pelo menos um dia.");
+    if (String(num).replace(/\D/g, "").length < 10) return setMsg("Informe o WhatsApp com DDD.");
+    setSalvando(true);
+    try {
+      const d = await camPost("/appcam/regra", { camera_id: cam.id, id: regra && regra.id, tipo, pontos: pts, nome: nome || (tipo === "linha" ? "Linha" : "Área"), objetos: obj, dias,
+        hora_ini: diaTodo ? "00:00" : hi, hora_fim: diaTodo ? "00:00" : hf, permanencia: tipo === "area" ? perm : 0, numeros: num, ativo: regra ? regra.ativo : 1 });
+      try { localStorage.setItem(NUM_KEY, num); } catch (e) {}
+      aoSalvar(d.regras);
+    } catch (e) { setMsg(e.message); setSalvando(false); }
+  }
+  const rotulo = { color: C.s, fontSize: 13, fontWeight: 700, margin: "6px 0 2px" };
+  const entrada = { minHeight: 46, borderRadius: 12, border: `1.5px solid ${C.line2}`, background: C.card, color: C.t, fontSize: 16, padding: "0 12px", fontFamily: "inherit", width: "100%", boxSizing: "border-box" };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <h3 style={{ color: C.t, fontSize: 17, fontWeight: 800, margin: 0 }}>{regra ? "Editar alerta" : "Novo alerta"}</h3>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button onClick={() => { setTipo("area"); setPts([]); }} style={{ ...chipSt(tipo === "area"), flex: 1 }}>⬠ Área</button>
+        <button onClick={() => { setTipo("linha"); setPts([]); }} style={{ ...chipSt(tipo === "linha"), flex: 1 }}>／ Linha</button>
+      </div>
+      <p style={{ color: C.s, fontSize: 13, margin: 0, lineHeight: 1.45 }}>{tipo === "area" ? "Toque na imagem em volta do lugar que quer vigiar (portão, garagem, quintal). Aviso quando alguém entrar na área." : "Toque em 2 pontos para fazer uma linha (ex.: na frente do portão). Aviso quando alguém passar por ela."}</p>
+      <div onClick={toca} style={{ position: "relative", width: "100%", aspectRatio: "16/9", borderRadius: 14, overflow: "hidden", background: "#000", touchAction: "manipulation", cursor: "crosshair" }}>
+        <img src={foto} alt="" style={{ width: "100%", height: "100%", objectFit: "fill", display: "block", pointerEvents: "none" }} />
+        <svg viewBox="0 0 1 1" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
+          {tipo === "area" && pts.length >= 3 && <polygon points={pts.map(p => p.join(",")).join(" ")} fill="rgba(255,214,51,0.35)" stroke="#FFD633" strokeWidth="3" vectorEffect="non-scaling-stroke" />}
+          {pts.length >= 2 && (tipo === "linha" || pts.length < 3) && <polyline points={pts.map(p => p.join(",")).join(" ")} fill="none" stroke="#FFD633" strokeWidth="4" vectorEffect="non-scaling-stroke" />}
+        </svg>
+        {pts.map((p, i) => <span key={i} style={{ position: "absolute", left: `${p[0] * 100}%`, top: `${p[1] * 100}%`, width: 16, height: 16, margin: "-8px 0 0 -8px", borderRadius: "50%", background: "#FFD633", border: "2px solid #16161d", pointerEvents: "none" }} />)}
+      </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button onClick={() => setPts(pts.slice(0, -1))} disabled={!pts.length} style={{ ...chipSt(false), flex: 1, opacity: pts.length ? 1 : 0.5 }}>↶ Desfazer</button>
+        <button onClick={() => setPts([])} disabled={!pts.length} style={{ ...chipSt(false), flex: 1, opacity: pts.length ? 1 : 0.5 }}>Limpar</button>
+      </div>
+      <p style={rotulo}>Nome do alerta</p>
+      <input value={nome} onChange={e => setNome(e.target.value)} maxLength={60} placeholder={tipo === "area" ? "Ex.: Portão" : "Ex.: Entrada da garagem"} style={entrada} />
+      <p style={rotulo}>Avisar quando aparecer</p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{OBJ_ALERTA.map(([k, n]) => <button key={k} onClick={() => troca(obj, setObj, k)} style={chipSt(obj.includes(k))}>{n}</button>)}</div>
+      {tipo === "area" && <><p style={rotulo}>Só avisar se ficar na área por</p>
+        <div style={rolaX}>{[[0, "Na hora"], [5, "5 s"], [10, "10 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"]].map(([v, n]) => <button key={v} onClick={() => setPerm(v)} style={chipSt(perm === v)}>{n}</button>)}</div></>}
+      <p style={rotulo}>Dias</p>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{DIAS_ALERTA.map(([k, n]) => <button key={k} onClick={() => troca(dias, setDias, k)} style={{ ...chipSt(dias.includes(k)), padding: "8px 11px" }}>{n}</button>)}</div>
+      <p style={rotulo}>Horário</p>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button onClick={() => setDiaTodo(true)} style={{ ...chipSt(diaTodo), flex: 1 }}>O dia todo</button>
+        <button onClick={() => setDiaTodo(false)} style={{ ...chipSt(!diaTodo), flex: 1 }}>Só em um horário</button>
+      </div>
+      {!diaTodo && <div style={{ display: "flex", gap: 8, alignItems: "center", color: C.s, fontSize: 14 }}>
+        das <input type="time" value={hi} onChange={e => setHi(e.target.value)} style={{ ...entrada, flex: 1 }} /> às <input type="time" value={hf} onChange={e => setHf(e.target.value)} style={{ ...entrada, flex: 1 }} /></div>}
+      <p style={rotulo}>WhatsApp que recebe a foto e o vídeo</p>
+      <input value={num} onChange={e => setNum(e.target.value)} inputMode="tel" placeholder="(61) 9 9999-9999" style={entrada} />
+      {msg && <p style={{ color: C.r, fontSize: 14, margin: 0 }}>{msg}</p>}
+      <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+        <button onClick={aoCancelar} style={{ ...chipSt(false), flex: 1, minHeight: 48 }}>Cancelar</button>
+        <button onClick={salvar} disabled={salvando} style={{ ...chipSt(true), flex: 2, minHeight: 48, opacity: salvando ? 0.6 : 1 }}>{salvando ? "Salvando…" : "Salvar alerta"}</button>
+      </div>
+    </div>
+  );
+}
+
+function AlertasCam({ cam }) {
+  const [regras, setRegras] = useState(null);
+  const [edita, setEdita] = useState(null);   // null | "novo" | regra
+  const [msg, setMsg] = useState("");
+  useEffect(() => { camPost("/appcam/regras", { camera_id: cam.id }).then(d => setRegras(d.regras || [])).catch(e => { setMsg(e.message); setRegras([]); }); }, [cam.id]);
+  const acao = async (caminho, corpo) => { setMsg(""); try { const d = await camPost(caminho, { camera_id: cam.id, ...corpo }); setRegras(d.regras || []); } catch (e) { setMsg(e.message); } };
+  if (edita) return <EditorAlerta cam={cam} regra={edita === "novo" ? null : edita} aoSalvar={rs => { setRegras(rs); setEdita(null); }} aoCancelar={() => setEdita(null)} />;
+  const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 14 };
+  const nomesObj = Object.fromEntries(OBJ_ALERTA.map(([k, n]) => [k, n.split(" ")[1]]));
+  const quando = r => (r.dias.length === 7 ? "Todos os dias" : DIAS_ALERTA.filter(([k]) => r.dias.includes(k)).map(x => x[1]).join(", ")) + (r.hora_ini === r.hora_fim ? ", o dia todo" : `, das ${r.hora_ini} às ${r.hora_fim}`);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <p style={{ color: C.s, fontSize: 14, margin: 0, lineHeight: 1.5 }}>Receba no WhatsApp uma foto e o vídeo quando alguém entrar numa área ou passar por uma linha que você marcar na imagem.</p>
+      {msg && <p style={{ color: C.r, fontSize: 14, margin: 0 }}>{msg}</p>}
+      {regras === null && <Osso h={90} r={16} />}
+      {regras && regras.map(r => (
+        <div key={r.id} style={{ ...card, display: "flex", flexDirection: "column", gap: 8, opacity: r.ativo ? 1 : 0.6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 22 }}>{r.tipo === "linha" ? "／" : "⬠"}</span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <b style={{ color: C.t, fontSize: 15 }}>{r.nome}</b>
+              <span style={{ display: "block", color: C.s, fontSize: 13 }}>{r.objetos.map(o => nomesObj[o] || o).join(", ")} · {quando(r)}</span>
+            </span>
+            <button onClick={() => acao("/appcam/regra/ativo", { id: r.id, ativo: !r.ativo })} aria-label="Ligar ou desligar" style={{ width: 52, height: 30, borderRadius: 999, border: "none", background: r.ativo ? C.g : C.line2, position: "relative", cursor: "pointer", flex: "none" }}>
+              <span style={{ position: "absolute", top: 3, left: r.ativo ? 25 : 3, width: 24, height: 24, borderRadius: "50%", background: "#fff", transition: "left .2s" }} /></button>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => setEdita(r)} style={{ ...chipSt(false), flex: 1, minHeight: 36, padding: "6px 10px" }}>✏️ Editar</button>
+            <button onClick={() => { if (window.confirm(`Apagar o alerta "${r.nome}"?`)) acao("/appcam/regra/apagar", { id: r.id }); }} style={{ ...chipSt(false), flex: 1, minHeight: 36, padding: "6px 10px", color: C.r }}>🗑 Apagar</button>
+          </div>
+        </div>
+      ))}
+      {regras && !regras.length && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>Nenhum alerta ainda.</p>}
+      {regras && regras.length < 10 && <button onClick={() => setEdita("novo")} style={{ ...chipSt(true), minHeight: 48 }}>＋ Novo alerta</button>}
+    </div>
+  );
+}
+
 function MinhasCameras({ goBack, cliente }) {
   const [st, setSt] = useState("load");      // load | ready | erro
   const [cams, setCams] = useState([]);
@@ -1527,8 +1754,7 @@ function MinhasCameras({ goBack, cliente }) {
   const [leve, setLeve] = useState(true);
   const [som, setSom] = useState(false);
   const [erroVideo, setErroVideo] = useState("");
-  const [evs, setEvs] = useState(null);
-  const [clipe, setClipe] = useState(null);
+  const [aba, setAba] = useState("vivo");    // vivo | grav | alertas
   const [agora, setAgora] = useState(Date.now());
 
   async function carregar() {
@@ -1544,44 +1770,31 @@ function MinhasCameras({ goBack, cliente }) {
   useEffect(() => { carregar(); }, [cliente.contratoId]);
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 10000); return () => clearInterval(t); }, []);  // foto da lista se renova
 
-  async function abre(c) {
-    setSel(c); setErroVideo(""); setClipe(null); setEvs(null); setSom(false);
-    try { const r = await fetch(`${CAM_BASE}${c.eventos}?horas=24`); const d = await r.json(); setEvs(r.ok ? (d.eventos || []) : []); } catch (e) { setEvs([]); }
-  }
-  const NOME_EV = { pessoa: "Pessoa", carro: "Carro", moto: "Moto", cachorro: "Cachorro", gato: "Gato" };
+  function abre(c) { setSel(c); setErroVideo(""); setSom(false); setAba("vivo"); window.scrollTo(0, 0); }
   const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" };
   const chip = (ativo) => ({ background: ativo ? C.y : "transparent", color: ativo ? C.navy : C.t, border: `1.5px solid ${ativo ? C.y : C.line2}`, borderRadius: 999, padding: "8px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 40 });
 
   if (sel) {
     const src = leve ? (som ? sel.leve_som : sel.leve) : (som ? sel.ao_vivo_som : sel.ao_vivo);
+    const abas = [["vivo", "● Ao vivo"], ["grav", "🎞 Gravações"], ["alertas", "🔔 Alertas"]];
     return (
       <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
         <Back onClick={() => setSel(null)} />
         <h2 style={{ color: C.t, fontSize: 18, fontWeight: 700, margin: 0 }}>{sel.nome}</h2>
-        {clipe
-          ? <><video key={clipe.id} src={`${CAM_BASE}${sel.eventos}/${clipe.id}/clip.mp4`} poster={`${CAM_BASE}${sel.eventos}/${clipe.id}/snap.jpg`} controls playsInline autoPlay style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 14 }} />
-              <button onClick={() => setClipe(null)} style={chip(true)}>● Voltar para o ao vivo</button></>
-          : <><PlayerCam key={src} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} />
-              {erroVideo && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>{erroVideo}</p>}
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button onClick={() => setLeve(true)} style={chip(leve)}>Leve</button>
-                <button onClick={() => setLeve(false)} style={chip(!leve)}>HD</button>
-                <button onClick={() => setSom(!som)} style={chip(som)}>{som ? "🔊 Som ligado" : "🔇 Sem som"}</button>
-              </div>
-              <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Ao vivo com atraso de alguns segundos. "Leve" gasta menos dados no 4G.</p></>}
-        <h3 style={{ color: C.t, fontSize: 16, fontWeight: 700, margin: "8px 0 0" }}>Movimentos nas últimas 24 h</h3>
-        {evs === null && <Osso h={60} r={12} />}
-        {evs && !evs.length && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>Nenhum movimento detectado.</p>}
-        {evs && evs.map(e => (
-          <button key={e.id} onClick={() => e.fim && e.clip ? setClipe(e) : null} style={{ ...card, display: "flex", gap: 12, alignItems: "center", padding: 8, textAlign: "left", cursor: e.fim && e.clip ? "pointer" : "default", fontFamily: "inherit" }}>
-            <img src={`${CAM_BASE}${sel.eventos}/${e.id}/thumb.jpg`} alt="" loading="lazy" style={{ width: 96, height: 54, objectFit: "cover", borderRadius: 8, background: "#000", flex: "none" }} />
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <b style={{ color: C.t, fontSize: 15 }}>{NOME_EV[e.rotulo] || e.rotulo}</b>{e.placa ? <span style={{ color: C.t, fontSize: 13, fontWeight: 700, marginLeft: 6, border: `2px solid ${C.navy}`, borderRadius: 4, padding: "0 4px" }}>{e.placa}</span> : null}
-              <span style={{ display: "block", color: C.s, fontSize: 13 }}>{horaCam(e.inicio)}{e.fim ? "" : " · acontecendo agora"}</span>
-            </span>
-            {e.fim && e.clip ? <span style={{ color: C.yd, fontSize: 22 }}>▶</span> : null}
-          </button>
-        ))}
+        <div style={{ display: "flex", background: C.surf2, borderRadius: 14, padding: 4, gap: 4 }}>
+          {abas.map(([k, n]) => <button key={k} onClick={() => setAba(k)} style={{ flex: 1, border: "none", borderRadius: 11, padding: "10px 4px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: aba === k ? C.card : "transparent", color: aba === k ? C.t : C.s, boxShadow: aba === k ? "0 1px 4px rgba(0,0,0,.12)" : "none" }}>{n}</button>)}
+        </div>
+        {aba === "vivo" && <><PlayerCam key={src} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} />
+          {erroVideo && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>{erroVideo}</p>}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button onClick={() => setLeve(true)} style={chip(leve)}>Leve</button>
+            <button onClick={() => setLeve(false)} style={chip(!leve)}>HD</button>
+            <button onClick={() => setSom(!som)} style={chip(som)}>{som ? "🔊 Som ligado" : "🔇 Sem som"}</button>
+          </div>
+          <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Ao vivo com atraso de alguns segundos. "Leve" gasta menos dados no 4G.</p>
+          <button onClick={() => setAba("grav")} style={{ ...chip(false), alignSelf: "flex-start" }}>🎞 Ver gravações dos últimos {sel.dias || 3} dias ›</button></>}
+        {aba === "grav" && <GravacoesCam cam={sel} />}
+        {aba === "alertas" && <AlertasCam cam={sel} />}
       </div>
     );
   }
