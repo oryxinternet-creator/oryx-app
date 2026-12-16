@@ -1928,7 +1928,7 @@ function MinhasCameras({ goBack, cliente }) {
         {[["🔴", "Ao vivo no celular", "imagem em tempo real, com som"], ["🎞", "Gravação na nuvem", "assista e baixe o que aconteceu, sem DVR em casa"], ["🔔", "Aviso no WhatsApp", "foto e vídeo quando aparecer alguém"], ["🛠", "Instalação pela Oryx", "tudo no mesmo boleto da internet"]].map(([i, t, d]) =>
           <div key={t} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}><span style={{ fontSize: 20 }}>{i}</span>
             <div><b style={{ color: C.t, fontSize: 14 }}>{t}</b><div style={{ color: C.s, fontSize: 13 }}>{d}</div></div></div>)}
-        <button onClick={() => { const ct = (cliente && cliente.contratos && cliente.contratos[0]) || {}; abrirNoApp(waLink(`Olá! Quero contratar o Oryx Vigia (câmeras com gravação na nuvem).${cliente && cliente.nome ? `\nNome: ${cliente.nome}` : ""}${ct.contratoId ? `\nContrato: ${ct.contratoId}` : ""}`)); }}
+        <button onClick={() => { const ct = cliente || {}; abrirNoApp(waLink(`Olá! Quero contratar o Oryx Vigia (câmeras com gravação na nuvem).${cliente && cliente.nome ? `\nNome: ${cliente.nome}` : ""}${ct.contratoId ? `\nContrato: ${ct.contratoId}` : ""}`)); }}
           style={{ background: C.y, color: C.navy, border: "none", borderRadius: 12, padding: 15, fontSize: 16, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>📹 Quero contratar câmeras</button>
         <p style={{ color: C.s, fontSize: 12, margin: 0, textAlign: "center" }}>Você fala com a nossa equipe pelo WhatsApp e agendamos a instalação.</p></div>}
       {st === "ready" && cams.map(c => (
