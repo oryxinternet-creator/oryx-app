@@ -1864,8 +1864,8 @@ function MinhasCameras({ goBack, cliente }) {
   const [cams, setCams] = useState([]);
   const [msg, setMsg] = useState("");
   const [sel, setSel] = useState(null);       // câmera aberta
-  const [leve, setLeve] = useState(true);
   const [som, setSom] = useState(false);
+  const [mosaico, setMosaico] = useState(false);
   const [erroVideo, setErroVideo] = useState("");
   const [aba, setAba] = useState("vivo");    // vivo | grav | alertas
   const [agora, setAgora] = useState(Date.now());
@@ -1888,7 +1888,8 @@ function MinhasCameras({ goBack, cliente }) {
   const chip = (ativo) => ({ background: ativo ? C.y : "transparent", color: ativo ? C.navy : C.t, border: `1.5px solid ${ativo ? C.y : C.line2}`, borderRadius: 999, padding: "8px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 40 });
 
   if (sel) {
-    const src = leve ? (som ? sel.leve_som : sel.leve) : (som ? sel.ao_vivo_som : sel.ao_vivo);
+    // só a qualidade leve (16/12/2026): no celular o HD com som travava e gasta muito 4G
+    const src = som ? sel.leve_som : sel.leve;
     const abas = [["vivo", "● Ao vivo"], ["grav", "🎞 Gravações"], ["alertas", "🔔 Alertas"]];
     return (
       <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
@@ -1900,11 +1901,9 @@ function MinhasCameras({ goBack, cliente }) {
         {aba === "vivo" && <><CaixaVideo><PlayerCam key={src} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} /></CaixaVideo>
           {erroVideo && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>{erroVideo}</p>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button onClick={() => setLeve(true)} style={chip(leve)}>Leve</button>
-            <button onClick={() => setLeve(false)} style={chip(!leve)}>HD</button>
             <button onClick={() => setSom(!som)} style={chip(som)}>{som ? "🔊 Som ligado" : "🔇 Sem som"}</button>
           </div>
-          <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Ao vivo com atraso de alguns segundos. "Leve" gasta menos dados no 4G.</p>
+          <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Ao vivo com atraso de alguns segundos.</p>
           <button onClick={() => setAba("grav")} style={{ ...chip(false), alignSelf: "flex-start" }}>🎞 Ver gravações dos últimos {sel.dias || 3} dias ›</button></>}
         {aba === "grav" && <GravacoesCam cam={sel} />}
         {aba === "alertas" && <AlertasCam cam={sel} />}
@@ -1912,10 +1911,14 @@ function MinhasCameras({ goBack, cliente }) {
     );
   }
 
+  if (mosaico) return <MosaicoCams cams={cams.filter(c => !c.bloqueada)} fecha={() => setMosaico(false)} abre={c => { setMosaico(false); abre(c); }} />;
+
   return (
     <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
       <Back onClick={goBack} />
       <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>Minhas câmeras</h2>
+      {st === "ready" && cams.filter(c => !c.bloqueada).length > 1 && <button onClick={() => setMosaico(true)}
+        style={{ background: C.y, color: C.navy, border: "none", borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>📺 Ver todas juntas (mosaico / TV)</button>}
       {st === "load" && <><Osso h={190} r={16} /><Osso h={190} r={16} /></>}
       {st === "erro" && <div style={{ ...card, padding: 18, textAlign: "center" }}>
         <p style={{ color: C.t, fontWeight: 700, margin: "0 0 6px" }}>Não conseguimos abrir suas câmeras</p>
@@ -1942,6 +1945,34 @@ function MinhasCameras({ goBack, cliente }) {
           </div>
         </button>
       ))}
+    </div>
+  );
+}
+
+// Mosaico (16/12/2026): todas as câmeras ao vivo numa grade, para TV/computador; tela cheia; toque abre a câmera.
+function MosaicoCams({ cams, fecha, abre }) {
+  const ref = useRef(null);
+  const [cheio, setCheio] = useState(false);
+  const [larg, setLarg] = useState(typeof window !== "undefined" ? window.innerWidth : 400);
+  useEffect(() => { const f = () => { setLarg(window.innerWidth); setCheio(!!document.fullscreenElement); }; window.addEventListener("resize", f); document.addEventListener("fullscreenchange", f);
+    return () => { window.removeEventListener("resize", f); document.removeEventListener("fullscreenchange", f); }; }, []);
+  const n = cams.length, colunas = larg < 600 ? (n > 1 ? 2 : 1) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+  const telaCheia = () => { const el = ref.current; if (!el) return; if (document.fullscreenElement) document.exitFullscreen(); else (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); };
+  return (
+    <div ref={ref} style={{ background: "#000", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      {!cheio && <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "12px 12px 8px" }}>
+        <button onClick={fecha} style={{ background: "rgba(255,255,255,.14)", color: "#fff", border: "none", borderRadius: 999, padding: "9px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>‹ Voltar</button>
+        <b style={{ color: "#fff", fontSize: 15, flex: 1 }}>📺 {n} câmera{n === 1 ? "" : "s"} ao vivo</b>
+        <button onClick={telaCheia} style={{ background: C.y, color: C.navy, border: "none", borderRadius: 999, padding: "9px 14px", fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>⛶ Tela cheia</button></div>}
+      <div onDoubleClick={telaCheia} style={{ flex: 1, display: "grid", gridTemplateColumns: `repeat(${colunas}, 1fr)`, gap: 4, padding: 4, alignContent: cheio ? "center" : "start" }}>
+        {cams.map(c => (
+          <div key={c.id} style={{ position: "relative", background: "#111", aspectRatio: "16/9", overflow: "hidden" }}>
+            <PlayerCam src={`${CAM_BASE}${c.leve}`} player={`${CAM_BASE}${c.player}`} som={false} />
+            <button onClick={() => abre(c)} title="Abrir esta câmera" style={{ position: "absolute", inset: 0, background: "transparent", border: "none", cursor: "pointer" }} />
+            <span style={{ position: "absolute", left: 6, bottom: 6, background: "rgba(0,0,0,.55)", color: "#fff", fontSize: 12, fontWeight: 700, padding: "3px 8px", borderRadius: 6, pointerEvents: "none" }}>● {c.nome}</span>
+          </div>))}
+      </div>
+      {cheio && <p style={{ color: "#777", fontSize: 12, textAlign: "center", margin: 4 }}>Toque duas vezes ou Esc para sair da tela cheia</p>}
     </div>
   );
 }
