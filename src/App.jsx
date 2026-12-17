@@ -1507,6 +1507,50 @@ const horaCam = ts => new Date(ts * 1000).toLocaleString("pt-BR", { day: "2-digi
 const CSS_CV = `@keyframes cvGira{to{transform:rotate(360deg)}}
 .cv-cheio video{width:100%!important;height:100%!important;aspect-ratio:auto!important;border-radius:0!important;object-fit:contain;background:#000}
 video::-webkit-media-controls-fullscreen-button{display:none!important}`;
+// Zoom no vídeo (16/12/2026): pinça com dois dedos, toque duplo (2,5×), roda do mouse e botões ＋ −; arrasta quando ampliado.
+function ZoomVideo({ children }) {
+  const caixa = useRef(null);
+  const [z, setZ] = useState({ s: 1, x: 0, y: 0 });
+  const zr = useRef(z); zr.current = z;
+  const limita = (s, x, y) => { const el = caixa.current; if (!el || s <= 1) return { s: 1, x: 0, y: 0 };
+    const mx = (s - 1) * el.clientWidth / 2, my = (s - 1) * el.clientHeight / 2; return { s, x: Math.max(-mx, Math.min(mx, x)), y: Math.max(-my, Math.min(my, y)) }; };
+  const muda = (s) => { const a = zr.current; setZ(limita(Math.max(1, Math.min(5, s)), a.x * s / a.s, a.y * s / a.s)); };
+  useEffect(() => {
+    const el = caixa.current; if (!el) return;
+    let g = null, p = null, ultimo = 0;
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const ini = e => { const a = zr.current;
+      if (e.touches.length === 2) { g = { d: dist(e.touches), s: a.s }; p = null; e.preventDefault(); return; }
+      if (e.touches.length === 1) { const agora = Date.now();
+        if (agora - ultimo < 300) { setZ(a.s > 1 ? { s: 1, x: 0, y: 0 } : limita(2.5, 0, 0)); ultimo = 0; e.preventDefault(); return; }
+        ultimo = agora; if (a.s > 1) p = { x: e.touches[0].clientX, y: e.touches[0].clientY, tx: a.x, ty: a.y }; } };
+    const mov = e => { const a = zr.current;
+      if (g && e.touches.length === 2) { e.preventDefault(); const s = Math.max(1, Math.min(5, g.s * dist(e.touches) / g.d)); setZ(limita(s, a.x * s / a.s, a.y * s / a.s)); return; }
+      if (p && e.touches.length === 1 && a.s > 1) { e.preventDefault(); setZ(limita(a.s, p.tx + e.touches[0].clientX - p.x, p.ty + e.touches[0].clientY - p.y)); } };
+    const fim = e => { if (e.touches.length < 2) g = null; if (!e.touches.length) p = null; };
+    const roda = e => { if (!e.ctrlKey && !e.altKey && zr.current.s === 1 && e.deltaY > 0) return; e.preventDefault(); const a = zr.current; const s = Math.max(1, Math.min(5, a.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2))); setZ(limita(s, a.x * s / a.s, a.y * s / a.s)); };
+    let arr = null;
+    const md = e => { if (zr.current.s > 1) { arr = { x: e.clientX, y: e.clientY, tx: zr.current.x, ty: zr.current.y }; e.preventDefault(); } };
+    const mm = e => { if (arr) setZ(limita(zr.current.s, arr.tx + e.clientX - arr.x, arr.ty + e.clientY - arr.y)); };
+    const mu = () => { arr = null; };
+    el.addEventListener("touchstart", ini, { passive: false }); el.addEventListener("touchmove", mov, { passive: false }); el.addEventListener("touchend", fim);
+    el.addEventListener("wheel", roda, { passive: false }); el.addEventListener("mousedown", md); window.addEventListener("mousemove", mm); window.addEventListener("mouseup", mu);
+    return () => { el.removeEventListener("touchstart", ini); el.removeEventListener("touchmove", mov); el.removeEventListener("touchend", fim); el.removeEventListener("wheel", roda);
+      el.removeEventListener("mousedown", md); window.removeEventListener("mousemove", mm); window.removeEventListener("mouseup", mu); };
+  }, []);
+  const bz = { width: 38, height: 38, borderRadius: "50%", border: "none", background: "rgba(0,0,0,.6)", color: "#fff", fontSize: 20, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center" };
+  return (
+    <div ref={caixa} style={{ position: "relative", overflow: "hidden", borderRadius: "inherit", touchAction: z.s > 1 ? "none" : "pan-y", cursor: z.s > 1 ? "grab" : "default" }}>
+      <div style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transformOrigin: "center center" }}>{children}</div>
+      <div style={{ position: "absolute", left: 8, bottom: 8, zIndex: 3, display: "flex", gap: 6 }}>
+        <button onClick={() => muda(zr.current.s * 1.5)} aria-label="Aproximar" style={bz}>＋</button>
+        {z.s > 1 && <button onClick={() => muda(zr.current.s / 1.5)} aria-label="Afastar" style={bz}>−</button>}
+        {z.s > 1 && <button onClick={() => setZ({ s: 1, x: 0, y: 0 })} aria-label="Tamanho normal" style={{ ...bz, width: "auto", padding: "0 10px", borderRadius: 999, fontSize: 13 }}>{z.s.toFixed(1)}× ✕</button>}
+      </div>
+    </div>
+  );
+}
+
 function CaixaVideo({ children, carregando, texto }) {
   const [cheio, setCheio] = useState(false);
   const [deitar, setDeitar] = useState(true);
@@ -1531,7 +1575,7 @@ function CaixaVideo({ children, carregando, texto }) {
     <div className={cheio ? "cv-cheio" : ""} style={cheio ? { position: "fixed", inset: 0, zIndex: 10000, background: "#000" } : { position: "relative" }}>
       <style>{CSS_CV}</style>
       <div style={gira ? { position: "absolute", top: "50%", left: "50%", width: "100vh", height: "100vw", transform: "translate(-50%,-50%) rotate(90deg)" } : cheio ? { position: "absolute", inset: 0 } : { position: "relative" }}>
-        {children}{carga}
+        <ZoomVideo>{children}</ZoomVideo>{carga}
         {cheio
           ? <button onClick={fecha} aria-label="Sair da tela cheia" style={{ ...pilula, position: "absolute", top: gira ? 14 : "calc(14px + env(safe-area-inset-top))", right: gira ? 14 : "calc(14px + env(safe-area-inset-right))" }}>✕ Fechar</button>
           : <button onClick={() => setCheio(true)} aria-label="Tela cheia" style={{ ...bt, top: 8, right: 8, width: 40, height: 40, fontSize: 18 }}>⛶</button>}
@@ -1640,6 +1684,8 @@ function GravacoesCam({ cam }) {
   const [video, setVideo] = useState(null);   // {tipo:"clip"|"grav", url, poster, titulo}
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
+  const [esc, setEsc] = useState(86400);      // tamanho da faixa em segundos
+  const [jan, setJan] = useState(null);       // começo da faixa (null = automático)
   const topo = useRef(null);
   const mostra = (v) => { setErro(""); setVideo(v); setCarregando(true); setTimeout(() => { try { topo.current && topo.current.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 30); };
   const d0 = inicioDia(off), agora = Math.floor(Date.now() / 1000);
@@ -1657,12 +1703,17 @@ function GravacoesCam({ cam }) {
   const assiste = (a, b, titulo, evId) => { setErro(""); const a2 = Math.max(a, agora - dias * 86400), b2 = Math.min(b, agora - 20, a2 + 3600); if (b2 - a2 < 20) { setErro("Ainda não tem gravação desse horário."); return; } mostra({ tipo: "grav", url: `${CAM_BASE}${cam.vod}/${a2}-${b2}/${listaGrav()}`, titulo, a: a2, b: b2, id: evId }); };
   const tocaFaixa = (e) => {
     const r = e.currentTarget.getBoundingClientRect(); const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-    const t = d0 + Math.floor(x * 86400 / 60) * 60;
+    const t = w0 + Math.floor(x * esc / (esc > 3600 ? 60 : 10)) * (esc > 3600 ? 60 : 10);
     if (t > agora) return;
     assiste(t, t + 1800, `${nomeDia(off)} a partir de ${hhmm(t)}`);
   };
   const temGrav = (a, b) => tre.some(([x, y]) => x < b && y > a);
   const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" };
+  // zoom da faixa (16/12/2026): 24 h / 6 h / 1 h / 15 min, com ‹ › para andar
+  const fimDia = d0 + 86400, w0 = Math.max(d0, Math.min(fimDia - esc, jan == null ? (off === 0 ? Math.min(agora, fimDia) - esc * 0.8 : d0) : jan)), w1 = w0 + esc;
+  const pct = t => (t - w0) * 100 / esc;
+  const zoomPara = (e2, centro) => { const c = centro != null ? centro : (w0 + esc / 2); setEsc(e2); setJan(e2 >= 86400 ? null : Math.round(c - e2 / 2)); };
+  const marcas = Array.from({ length: 5 }, (_, i) => w0 + i * esc / 4);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div ref={topo} style={{ scrollMarginTop: 12 }} />
@@ -1684,16 +1735,23 @@ function GravacoesCam({ cam }) {
       </div>}
       {erro && <p style={{ color: C.r, fontSize: 14, margin: 0 }}>{erro}</p>}
 
-      <div style={rolaX}>{Array.from({ length: dias }, (_, i) => <button key={i} onClick={() => { setOff(i); setVideo(null); }} style={chipSt(off === i)}>{nomeDia(i)}</button>)}</div>
+      <div style={rolaX}>{Array.from({ length: dias }, (_, i) => <button key={i} onClick={() => { setOff(i); setVideo(null); setJan(null); }} style={chipSt(off === i)}>{nomeDia(i)}</button>)}</div>
 
       <div style={{ ...card, padding: "12px 12px 8px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", color: C.s, fontSize: 12, marginBottom: 6 }}><span>Toque na faixa para assistir daquele horário</span><span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><i style={{ width: 10, height: 10, borderRadius: 2, background: C.yd, display: "inline-block" }} />gravado</span></div>
-        <div onClick={tocaFaixa} style={{ position: "relative", height: 34, borderRadius: 8, background: C.surf2, cursor: "pointer", overflow: "hidden" }}>
-          {tre.map(([a, b], i) => <span key={i} style={{ position: "absolute", top: 0, bottom: 0, left: `${(a - d0) / 864}%`, width: `${Math.max(0.25, (b - a) / 864)}%`, background: C.yd }} />)}
-          {hora !== "" && <span style={{ position: "absolute", top: 0, bottom: 0, left: `${Number(hora) * 100 / 24}%`, width: `${100 / 24}%`, border: `2px solid ${C.navy}`, borderRadius: 4, boxSizing: "border-box" }} />}
-          {off === 0 && <span style={{ position: "absolute", top: 0, bottom: 0, left: `${(agora - d0) / 864}%`, width: 2, background: C.r }} />}
+        <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 8, flexWrap: "wrap" }}>
+          {[[86400, "24 h"], [21600, "6 h"], [3600, "1 h"], [900, "15 min"]].map(([v, n]) => <button key={v} onClick={() => zoomPara(v, hora !== "" && esc === 86400 ? ini + 1800 : null)} style={{ ...chipSt(esc === v), padding: "4px 10px", minHeight: 30, fontSize: 13 }}>{n}</button>)}
+          {esc < 86400 && <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+            <button onClick={() => setJan(w0 - esc / 2)} disabled={w0 <= d0} aria-label="Antes" style={{ ...chipSt(false), padding: "4px 12px", minHeight: 30, opacity: w0 <= d0 ? .4 : 1 }}>‹</button>
+            <button onClick={() => setJan(w0 + esc / 2)} disabled={w1 >= Math.min(fimDia, agora + esc * 0.2)} aria-label="Depois" style={{ ...chipSt(false), padding: "4px 12px", minHeight: 30, opacity: w1 >= Math.min(fimDia, agora + esc * 0.2) ? .4 : 1 }}>›</button></span>}
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", color: C.s, fontSize: 11, marginTop: 4 }}>{["0h", "6h", "12h", "18h", "24h"].map(x => <span key={x}>{x}</span>)}</div>
+        <div onClick={tocaFaixa} style={{ position: "relative", height: 34, borderRadius: 8, background: C.surf2, cursor: "pointer", overflow: "hidden" }}>
+          {tre.filter(([a, b]) => b > w0 && a < w1).map(([a, b], i) => <span key={i} style={{ position: "absolute", top: 0, bottom: 0, left: `${Math.max(0, pct(a))}%`, width: `${Math.max(0.25, pct(Math.min(b, w1)) - Math.max(0, pct(a)))}%`, background: C.yd }} />)}
+          {esc < 86400 && evs && evs.filter(e => e.inicio >= w0 && e.inicio < w1).map(e => <span key={e.id} title={NOMES_EV[e.rotulo] || e.rotulo} style={{ position: "absolute", bottom: 0, height: 8, width: 3, left: `${pct(e.inicio)}%`, background: C.navy, borderRadius: 2 }} />)}
+          {esc === 86400 && hora !== "" && <span style={{ position: "absolute", top: 0, bottom: 0, left: `${Number(hora) * 100 / 24}%`, width: `${100 / 24}%`, border: `2px solid ${C.navy}`, borderRadius: 4, boxSizing: "border-box" }} />}
+          {off === 0 && agora >= w0 && agora <= w1 && <span style={{ position: "absolute", top: 0, bottom: 0, left: `${pct(agora)}%`, width: 2, background: C.r }} />}
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", color: C.s, fontSize: 11, marginTop: 4 }}>{marcas.map((t, i) => <span key={i}>{esc === 86400 ? `${i * 6}h` : hhmm(t)}</span>)}</div>
       </div>
 
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -1911,14 +1969,14 @@ function MinhasCameras({ goBack, cliente }) {
     );
   }
 
-  if (mosaico) return <MosaicoCams cams={cams.filter(c => !c.bloqueada)} fecha={() => setMosaico(false)} abre={c => { setMosaico(false); abre(c); }} />;
+  if (mosaico) return <MosaicoCams contrato={cliente.contratoId} cams={cams.filter(c => !c.bloqueada)} fecha={() => setMosaico(false)} abre={c => { setMosaico(false); abre(c); }} />;
 
   return (
     <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
       <Back onClick={goBack} />
       <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>Minhas câmeras</h2>
-      {st === "ready" && cams.filter(c => !c.bloqueada).length > 1 && <button onClick={() => setMosaico(true)}
-        style={{ background: C.y, color: C.navy, border: "none", borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>📺 Ver todas juntas (mosaico / TV)</button>}
+      {st === "ready" && cams.filter(c => !c.bloqueada).length >= 1 && <button onClick={() => setMosaico(true)}
+        style={{ background: C.y, color: C.navy, border: "none", borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>📺 Mosaico, ronda e TV</button>}
       {st === "load" && <><Osso h={190} r={16} /><Osso h={190} r={16} /></>}
       {st === "erro" && <div style={{ ...card, padding: 18, textAlign: "center" }}>
         <p style={{ color: C.t, fontWeight: 700, margin: "0 0 6px" }}>Não conseguimos abrir suas câmeras</p>
@@ -1950,28 +2008,68 @@ function MinhasCameras({ goBack, cliente }) {
 }
 
 // Mosaico (16/12/2026): todas as câmeras ao vivo numa grade, para TV/computador; tela cheia; toque abre a câmera.
-function MosaicoCams({ cams, fecha, abre }) {
+// Ronda: uma câmera por vez em tela grande, trocando sozinha. Meus mosaicos: o cliente escolhe as câmeras e salva com nome (no aparelho).
+function MosaicoCams({ cams, fecha, abre, contrato }) {
   const ref = useRef(null);
+  const chave = `oryx_mosaicos_${contrato || ""}`;
   const [cheio, setCheio] = useState(false);
   const [larg, setLarg] = useState(typeof window !== "undefined" ? window.innerWidth : 400);
+  const [modo, setModo] = useState("grade");          // grade | ronda
+  const [seg, setSeg] = useState(10);
+  const [idx, setIdx] = useState(0);
+  const [salvos, setSalvos] = useState(() => { try { return JSON.parse(localStorage.getItem(chave) || "[]"); } catch (e) { return []; } });
+  const [atual, setAtual] = useState(null);           // nome do mosaico salvo aberto (null = todas)
+  const [escolhe, setEscolhe] = useState(false);
+  const [marcadas, setMarcadas] = useState([]);
+  const [nome, setNome] = useState("");
   useEffect(() => { const f = () => { setLarg(window.innerWidth); setCheio(!!document.fullscreenElement); }; window.addEventListener("resize", f); document.addEventListener("fullscreenchange", f);
     return () => { window.removeEventListener("resize", f); document.removeEventListener("fullscreenchange", f); }; }, []);
-  const n = cams.length, colunas = larg < 600 ? (n > 1 ? 2 : 1) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+  const doMosaico = atual ? (salvos.find(m => m.nome === atual) || {}).ids || [] : null;
+  const lista = doMosaico ? cams.filter(c => doMosaico.includes(c.id)) : cams;
+  useEffect(() => { if (modo !== "ronda" || lista.length < 2) return; const t = setInterval(() => setIdx(i => (i + 1) % lista.length), seg * 1000); return () => clearInterval(t); }, [modo, seg, lista.length]);
+  const grava = L => { setSalvos(L); try { localStorage.setItem(chave, JSON.stringify(L)); } catch (e) {} };
+  const salvar = () => { const nm = nome.trim(); if (!nm || !marcadas.length) return; grava([...salvos.filter(m => m.nome !== nm), { nome: nm, ids: marcadas }]); setAtual(nm); setEscolhe(false); setNome(""); };
+  const n = lista.length, colunas = larg < 600 ? (n > 1 ? 2 : 1) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
   const telaCheia = () => { const el = ref.current; if (!el) return; if (document.fullscreenElement) document.exitFullscreen(); else (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); };
+  const bt = (ativo) => ({ background: ativo ? C.y : "rgba(255,255,255,.14)", color: ativo ? C.navy : "#fff", border: "none", borderRadius: 999, padding: "8px 13px", fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
+  const tile = (c, grande) => (
+    <div key={c.id + (grande ? "g" : "")} style={{ position: "relative", background: "#111", aspectRatio: "16/9", overflow: "hidden", ...(grande ? { width: "100%", maxHeight: cheio ? "100vh" : "calc(100vh - 150px)", margin: "0 auto" } : {}) }}>
+      <PlayerCam src={`${CAM_BASE}${c.leve}`} player={`${CAM_BASE}${c.player}`} som={false} />
+      <button onClick={() => abre(c)} title="Abrir esta câmera" style={{ position: "absolute", inset: 0, background: "transparent", border: "none", cursor: "pointer" }} />
+      <span style={{ position: "absolute", left: 6, bottom: 6, background: "rgba(0,0,0,.55)", color: "#fff", fontSize: grande ? 15 : 12, fontWeight: 700, padding: "3px 8px", borderRadius: 6, pointerEvents: "none" }}>● {c.nome}{grande && n > 1 ? ` · ${idx % n + 1}/${n}` : ""}</span>
+    </div>);
   return (
-    <div ref={ref} style={{ background: "#000", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      {!cheio && <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "12px 12px 8px" }}>
-        <button onClick={fecha} style={{ background: "rgba(255,255,255,.14)", color: "#fff", border: "none", borderRadius: 999, padding: "9px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>‹ Voltar</button>
-        <b style={{ color: "#fff", fontSize: 15, flex: 1 }}>📺 {n} câmera{n === 1 ? "" : "s"} ao vivo</b>
-        <button onClick={telaCheia} style={{ background: C.y, color: C.navy, border: "none", borderRadius: 999, padding: "9px 14px", fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>⛶ Tela cheia</button></div>}
-      <div onDoubleClick={telaCheia} style={{ flex: 1, display: "grid", gridTemplateColumns: `repeat(${colunas}, 1fr)`, gap: 4, padding: 4, alignContent: cheio ? "center" : "start" }}>
-        {cams.map(c => (
-          <div key={c.id} style={{ position: "relative", background: "#111", aspectRatio: "16/9", overflow: "hidden" }}>
-            <PlayerCam src={`${CAM_BASE}${c.leve}`} player={`${CAM_BASE}${c.player}`} som={false} />
-            <button onClick={() => abre(c)} title="Abrir esta câmera" style={{ position: "absolute", inset: 0, background: "transparent", border: "none", cursor: "pointer" }} />
-            <span style={{ position: "absolute", left: 6, bottom: 6, background: "rgba(0,0,0,.55)", color: "#fff", fontSize: 12, fontWeight: 700, padding: "3px 8px", borderRadius: 6, pointerEvents: "none" }}>● {c.nome}</span>
-          </div>))}
-      </div>
+    <div ref={ref} style={{ position: "fixed", inset: 0, zIndex: 9000, overflowY: "auto", background: "#000", display: "flex", flexDirection: "column" }}>
+      {!cheio && <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "calc(12px + env(safe-area-inset-top)) 12px 8px" }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <button onClick={fecha} style={bt(false)}>‹ Voltar</button>
+          <b style={{ color: "#fff", fontSize: 15, flex: 1 }}>📺 {atual || "Todas"} · {n} câmera{n === 1 ? "" : "s"}</b>
+          <button onClick={telaCheia} style={bt(true)}>⛶ Tela cheia</button>
+        </div>
+        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+          <button onClick={() => { setModo("grade"); }} style={bt(modo === "grade")}>▦ Mosaico</button>
+          <button onClick={() => { setModo("ronda"); setIdx(0); }} style={bt(modo === "ronda")}>🔁 Ronda</button>
+          {modo === "ronda" && [5, 10, 20, 30].map(v => <button key={v} onClick={() => setSeg(v)} style={bt(seg === v)}>{v} s</button>)}
+        </div>
+        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+          <button onClick={() => setAtual(null)} style={bt(!atual)}>Todas</button>
+          {salvos.map(m => <button key={m.nome} onClick={() => { setAtual(m.nome); setIdx(0); }} style={bt(atual === m.nome)}>{m.nome}</button>)}
+          <button onClick={() => { setEscolhe(!escolhe); setMarcadas(doMosaico || cams.map(c => c.id)); setNome(atual || ""); }} style={bt(escolhe)}>✏️ Meus mosaicos</button>
+        </div>
+        {escolhe && <div style={{ background: "#1b1a26", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          <b style={{ color: "#fff", fontSize: 14 }}>Escolha as câmeras e dê um nome</b>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{cams.map(c => <button key={c.id} onClick={() => setMarcadas(marcadas.includes(c.id) ? marcadas.filter(x => x !== c.id) : [...marcadas, c.id])} style={bt(marcadas.includes(c.id))}>{marcadas.includes(c.id) ? "✓ " : ""}{c.nome}</button>)}</div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <input value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome (ex.: Frente, Loja)" maxLength={30} style={{ flex: 1, minWidth: 0, borderRadius: 10, border: "none", padding: "9px 12px", fontSize: 14, fontFamily: "inherit" }} />
+            <button onClick={salvar} disabled={!nome.trim() || !marcadas.length} style={{ ...bt(true), opacity: !nome.trim() || !marcadas.length ? .5 : 1 }}>Salvar</button>
+          </div>
+          {atual && <button onClick={() => { grava(salvos.filter(m => m.nome !== atual)); setAtual(null); setEscolhe(false); }} style={{ ...bt(false), alignSelf: "flex-start", color: "#ff8a8a" }}>🗑 Apagar o mosaico "{atual}"</button>}
+          <small style={{ color: "#999" }}>Fica guardado neste aparelho/navegador.</small>
+        </div>}
+      </div>}
+      {!n ? <p style={{ color: "#aaa", textAlign: "center", padding: 30 }}>Nenhuma câmera neste mosaico.</p>
+        : modo === "ronda" ? <div onDoubleClick={telaCheia} style={{ flex: 1, display: "flex", alignItems: "center", padding: 4 }}>{tile(lista[idx % n], true)}</div>
+        : <div onDoubleClick={telaCheia} style={{ flex: 1, display: "grid", gridTemplateColumns: `repeat(${colunas}, 1fr)`, gap: 4, padding: 4, alignContent: cheio ? "center" : "start" }}>{lista.map(c => tile(c))}</div>}
       {cheio && <p style={{ color: "#777", fontSize: 12, textAlign: "center", margin: 4 }}>Toque duas vezes ou Esc para sair da tela cheia</p>}
     </div>
   );
