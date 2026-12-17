@@ -1500,7 +1500,7 @@ const tocaNativo = () => { try { return !!document.createElement("video").canPla
 const ehApple = () => { try { const u = navigator.userAgent; return /iPad|iPhone|iPod/.test(u) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(u)) || (/Safari/.test(u) && !/Chrome|Chromium|Android/.test(u)); } catch (e) { return false; } };
 // Android: a gravação do Frigate traz áudio AAC 8 kHz junto e o player trava em 0:00 (o ao vivo, sem áudio, toca).
 // Lá pede a lista só com o vídeo (index-v1.m3u8); iPhone continua com vídeo + som (master.m3u8).
-const listaGrav = () => (ehApple() ? "master.m3u8" : "index-v1.m3u8");
+const listaGrav = () => (/Android/i.test(navigator.userAgent) ? "index-v1.m3u8" : "master.m3u8");  // Android: só vídeo (AAC 8 kHz travava); computador e iPhone: com som
 const temMSE = () => typeof window !== "undefined" && !!(window.MediaSource || window.ManagedMediaSource);
 const horaCam = ts => new Date(ts * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
