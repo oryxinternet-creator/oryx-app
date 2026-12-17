@@ -2034,7 +2034,7 @@ function MosaicoCams({ cams, fecha, abre, contrato }) {
   const bt = (ativo) => ({ background: ativo ? C.y : "rgba(255,255,255,.14)", color: ativo ? C.navy : "#fff", border: "none", borderRadius: 999, padding: "8px 13px", fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
   const tile = (c, grande) => (
     <div key={c.id + (grande ? "g" : "")} style={{ position: "relative", background: "#111", aspectRatio: "16/9", overflow: "hidden", ...(grande ? { width: "100%", maxHeight: cheio ? "100vh" : "calc(100vh - 150px)", margin: "0 auto" } : {}) }}>
-      <PlayerCam src={`${CAM_BASE}${c.leve}`} player={`${CAM_BASE}${c.player}`} som={false} />
+      <PlayerCam src={`${CAM_BASE}${larg >= 900 && c.ao_vivo ? c.ao_vivo : c.leve}`} player={`${CAM_BASE}${c.player}`} som={false} />
       <button onClick={() => abre(c)} title="Abrir esta câmera" style={{ position: "absolute", inset: 0, background: "transparent", border: "none", cursor: "pointer" }} />
       <span style={{ position: "absolute", left: 6, bottom: 6, background: "rgba(0,0,0,.55)", color: "#fff", fontSize: grande ? 15 : 12, fontWeight: 700, padding: "3px 8px", borderRadius: 6, pointerEvents: "none" }}>● {c.nome}{grande && n > 1 ? ` · ${idx % n + 1}/${n}` : ""}</span>
     </div>);
