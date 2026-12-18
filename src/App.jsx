@@ -1923,7 +1923,6 @@ function MinhasCameras({ goBack, cliente }) {
   const [msg, setMsg] = useState("");
   const [sel, setSel] = useState(null);       // câmera aberta
   const [som, setSom] = useState(false);
-  const [mosaico, setMosaico] = useState(false);
   const [erroVideo, setErroVideo] = useState("");
   const [aba, setAba] = useState("vivo");    // vivo | grav | alertas
   const [agora, setAgora] = useState(Date.now());
@@ -1969,14 +1968,11 @@ function MinhasCameras({ goBack, cliente }) {
     );
   }
 
-  if (mosaico) return <MosaicoCams contrato={cliente.contratoId} cams={cams.filter(c => !c.bloqueada)} fecha={() => setMosaico(false)} abre={c => { setMosaico(false); abre(c); }} />;
 
   return (
     <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
       <Back onClick={goBack} />
       <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>Minhas câmeras</h2>
-      {st === "ready" && cams.filter(c => !c.bloqueada).length >= 1 && <button onClick={() => setMosaico(true)}
-        style={{ background: C.y, color: C.navy, border: "none", borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>📺 Mosaico, ronda e TV</button>}
       {st === "load" && <><Osso h={190} r={16} /><Osso h={190} r={16} /></>}
       {st === "erro" && <div style={{ ...card, padding: 18, textAlign: "center" }}>
         <p style={{ color: C.t, fontWeight: 700, margin: "0 0 6px" }}>Não conseguimos abrir suas câmeras</p>
@@ -2003,74 +1999,6 @@ function MinhasCameras({ goBack, cliente }) {
           </div>
         </button>
       ))}
-    </div>
-  );
-}
-
-// Mosaico (16/12/2026): todas as câmeras ao vivo numa grade, para TV/computador; tela cheia; toque abre a câmera.
-// Ronda: uma câmera por vez em tela grande, trocando sozinha. Meus mosaicos: o cliente escolhe as câmeras e salva com nome (no aparelho).
-function MosaicoCams({ cams, fecha, abre, contrato }) {
-  const ref = useRef(null);
-  const chave = `oryx_mosaicos_${contrato || ""}`;
-  const [cheio, setCheio] = useState(false);
-  const [larg, setLarg] = useState(typeof window !== "undefined" ? window.innerWidth : 400);
-  const [modo, setModo] = useState("grade");          // grade | ronda
-  const [seg, setSeg] = useState(10);
-  const [idx, setIdx] = useState(0);
-  const [salvos, setSalvos] = useState(() => { try { return JSON.parse(localStorage.getItem(chave) || "[]"); } catch (e) { return []; } });
-  const [atual, setAtual] = useState(null);           // nome do mosaico salvo aberto (null = todas)
-  const [escolhe, setEscolhe] = useState(false);
-  const [marcadas, setMarcadas] = useState([]);
-  const [nome, setNome] = useState("");
-  useEffect(() => { const f = () => { setLarg(window.innerWidth); setCheio(!!document.fullscreenElement); }; window.addEventListener("resize", f); document.addEventListener("fullscreenchange", f);
-    return () => { window.removeEventListener("resize", f); document.removeEventListener("fullscreenchange", f); }; }, []);
-  const doMosaico = atual ? (salvos.find(m => m.nome === atual) || {}).ids || [] : null;
-  const lista = doMosaico ? cams.filter(c => doMosaico.includes(c.id)) : cams;
-  useEffect(() => { if (modo !== "ronda" || lista.length < 2) return; const t = setInterval(() => setIdx(i => (i + 1) % lista.length), seg * 1000); return () => clearInterval(t); }, [modo, seg, lista.length]);
-  const grava = L => { setSalvos(L); try { localStorage.setItem(chave, JSON.stringify(L)); } catch (e) {} };
-  const salvar = () => { const nm = nome.trim(); if (!nm || !marcadas.length) return; grava([...salvos.filter(m => m.nome !== nm), { nome: nm, ids: marcadas }]); setAtual(nm); setEscolhe(false); setNome(""); };
-  const n = lista.length, colunas = larg < 600 ? (n > 1 ? 2 : 1) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
-  const telaCheia = () => { const el = ref.current; if (!el) return; if (document.fullscreenElement) document.exitFullscreen(); else (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); };
-  const bt = (ativo) => ({ background: ativo ? C.y : "rgba(255,255,255,.14)", color: ativo ? C.navy : "#fff", border: "none", borderRadius: 999, padding: "8px 13px", fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
-  const tile = (c, grande) => (
-    <div key={c.id + (grande ? "g" : "")} style={{ position: "relative", background: "#111", aspectRatio: "16/9", overflow: "hidden", ...(grande ? { width: "100%", maxHeight: cheio ? "100vh" : "calc(100vh - 150px)", margin: "0 auto" } : {}) }}>
-      <PlayerCam src={`${CAM_BASE}${larg >= 900 && c.ao_vivo ? c.ao_vivo : c.leve}`} player={`${CAM_BASE}${c.player}`} som={false} />
-      <button onClick={() => abre(c)} title="Abrir esta câmera" style={{ position: "absolute", inset: 0, background: "transparent", border: "none", cursor: "pointer" }} />
-      <span style={{ position: "absolute", left: 6, bottom: 6, background: "rgba(0,0,0,.55)", color: "#fff", fontSize: grande ? 15 : 12, fontWeight: 700, padding: "3px 8px", borderRadius: 6, pointerEvents: "none" }}>● {c.nome}{grande && n > 1 ? ` · ${idx % n + 1}/${n}` : ""}</span>
-    </div>);
-  return (
-    <div ref={ref} style={{ position: "fixed", inset: 0, zIndex: 9000, overflowY: "auto", background: "#000", display: "flex", flexDirection: "column" }}>
-      {!cheio && <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "calc(12px + env(safe-area-inset-top)) 12px 8px" }}>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button onClick={fecha} style={bt(false)}>‹ Voltar</button>
-          <b style={{ color: "#fff", fontSize: 15, flex: 1 }}>📺 {atual || "Todas"} · {n} câmera{n === 1 ? "" : "s"}</b>
-          <button onClick={telaCheia} style={bt(true)}>⛶ Tela cheia</button>
-        </div>
-        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
-          <button onClick={() => { setModo("grade"); }} style={bt(modo === "grade")}>▦ Mosaico</button>
-          <button onClick={() => { setModo("ronda"); setIdx(0); }} style={bt(modo === "ronda")}>🔁 Ronda</button>
-          {modo === "ronda" && [5, 10, 20, 30].map(v => <button key={v} onClick={() => setSeg(v)} style={bt(seg === v)}>{v} s</button>)}
-        </div>
-        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
-          <button onClick={() => setAtual(null)} style={bt(!atual)}>Todas</button>
-          {salvos.map(m => <button key={m.nome} onClick={() => { setAtual(m.nome); setIdx(0); }} style={bt(atual === m.nome)}>{m.nome}</button>)}
-          <button onClick={() => { setEscolhe(!escolhe); setMarcadas(doMosaico || cams.map(c => c.id)); setNome(atual || ""); }} style={bt(escolhe)}>✏️ Meus mosaicos</button>
-        </div>
-        {escolhe && <div style={{ background: "#1b1a26", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-          <b style={{ color: "#fff", fontSize: 14 }}>Escolha as câmeras e dê um nome</b>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{cams.map(c => <button key={c.id} onClick={() => setMarcadas(marcadas.includes(c.id) ? marcadas.filter(x => x !== c.id) : [...marcadas, c.id])} style={bt(marcadas.includes(c.id))}>{marcadas.includes(c.id) ? "✓ " : ""}{c.nome}</button>)}</div>
-          <div style={{ display: "flex", gap: 6 }}>
-            <input value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome (ex.: Frente, Loja)" maxLength={30} style={{ flex: 1, minWidth: 0, borderRadius: 10, border: "none", padding: "9px 12px", fontSize: 14, fontFamily: "inherit" }} />
-            <button onClick={salvar} disabled={!nome.trim() || !marcadas.length} style={{ ...bt(true), opacity: !nome.trim() || !marcadas.length ? .5 : 1 }}>Salvar</button>
-          </div>
-          {atual && <button onClick={() => { grava(salvos.filter(m => m.nome !== atual)); setAtual(null); setEscolhe(false); }} style={{ ...bt(false), alignSelf: "flex-start", color: "#ff8a8a" }}>🗑 Apagar o mosaico "{atual}"</button>}
-          <small style={{ color: "#999" }}>Fica guardado neste aparelho/navegador.</small>
-        </div>}
-      </div>}
-      {!n ? <p style={{ color: "#aaa", textAlign: "center", padding: 30 }}>Nenhuma câmera neste mosaico.</p>
-        : modo === "ronda" ? <div onDoubleClick={telaCheia} style={{ flex: 1, display: "flex", alignItems: "center", padding: 4 }}>{tile(lista[idx % n], true)}</div>
-        : <div onDoubleClick={telaCheia} style={{ flex: 1, display: "grid", gridTemplateColumns: `repeat(${colunas}, 1fr)`, gap: 4, padding: 4, alignContent: cheio ? "center" : "start" }}>{lista.map(c => tile(c))}</div>}
-      {cheio && <p style={{ color: "#777", fontSize: 12, textAlign: "center", margin: 4 }}>Toque duas vezes ou Esc para sair da tela cheia</p>}
     </div>
   );
 }
