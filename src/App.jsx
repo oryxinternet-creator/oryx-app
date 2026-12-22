@@ -646,10 +646,10 @@ const Consumo = ({goBack,cliente}) => {
   const [ano,setAno]=useState(hoje.getFullYear());
   const [mes,setMes]=useState(hoje.getMonth()+1);
   const [data,setData]=useState(null); const [demo,setDemo]=useState(false);
-  useEffect(()=>{ setData(null); (async()=>{
-    try{ const d=await api("app-consumo",{cpf:cliente.cpf,senha:cliente.senha,contrato:cliente.contratoId,ano,mes}); setData(d); setDemo(false); }
-    catch(e){ setData("erro"); }
-  })();},[ano,mes]);
+  useEffect(()=>{ let vale=true; setData(null); (async()=>{
+    try{ const d=await api("app-consumo",{cpf:cliente.cpf,senha:cliente.senha,contrato:cliente.contratoId,ano,mes}); if(vale){ setData(d); setDemo(false); } }
+    catch(e){ if(vale) setData("erro"); }
+  })(); return ()=>{vale=false;}; },[ano,mes]);
   const prev=()=>{ let m=mes-1,a=ano; if(m<1){m=12;a--;} setMes(m); setAno(a); };
   const next=()=>{ const now=new Date(); let m=mes+1,a=ano; if(a>now.getFullYear()||(a===now.getFullYear()&&m>now.getMonth()+1))return; setMes(m); setAno(a); };
   const lista=(data&&(data.list||data.dias||data.detalhe))||[];
@@ -827,7 +827,7 @@ const Boleto = ({goBack,goTo,cliente}) => {
 
   if(lista==="erro") return <div style={{padding:"20px 16px",display:"flex",flexDirection:"column",gap:14}}><Back onClick={goBack}/><h2 style={{color:C.t,fontSize:18,fontWeight:700,margin:0}}>2ª Via de Boleto</h2><div style={{background:"rgba(248,113,113,0.1)",border:"1px solid rgba(248,113,113,0.3)",borderRadius:16,padding:20,textAlign:"center"}}><p style={{color:C.r,fontSize:14,fontWeight:700,margin:"0 0 4px"}}>Sem conexão</p><p style={{color:C.s,fontSize:14,margin:0}}>Não foi possível carregar seus boletos. Verifique sua internet.</p></div></div>;
 
-  if(sel!==null){const b=lista[sel];return(
+  if(sel!==null&&lista[sel]){const b=lista[sel];return(
     <div style={{padding:"20px 16px",display:"flex",flexDirection:"column",gap:14}}>
       <Back onClick={()=>setSel(null)}/>
       <h2 style={{color:C.t,fontSize:18,fontWeight:700,margin:0}}>Boleto — {b.mes}</h2>
@@ -1114,7 +1114,7 @@ const Desbloqueio = ({goBack,cliente}) => {
           <p style={{color:C.t,fontSize:14,margin:0,lineHeight:1.6}}>O desbloqueio de confiança vale por <strong>{res?.liberado_dias||2} dias</strong>. Regularize seu pagamento para evitar novo bloqueio.</p>
           {res?.data_promessa&&<p style={{color:C.s,fontSize:14,margin:0,display:"flex",alignItems:"center",gap:6}}><Ic n="calendario" size={15}/>Promessa de pagamento até: <strong style={{color:C.t}}>{res.data_promessa}</strong></p>}
         </div>}
-        <Btn label="Voltar ao início" onClick={goBack} s={{background:"rgba(255,255,255,0.07)",color:C.t,boxShadow:"none",border:`1px solid rgba(255,255,255,0.1)`}}/>
+        <Btn label="Voltar ao início" onClick={goBack} s={{background:C.surf2,color:C.t,boxShadow:"none",border:`1px solid ${C.line2}`}}/>
       </div>
     );
   }
@@ -1372,8 +1372,8 @@ function MeuWifi({cliente}){
   const [msg,setMsg]=useState("");
   const [erroMsg,setErroMsg]=useState("");
 
-  async function carregar(){
-    setSt("load"); setMsg("");
+  async function carregar(manterAviso){
+    setSt("load"); if(manterAviso!==true) setMsg("");
     try{
       const d=await api("app-wifi-get",{cpf:cliente.cpf,contrato:cliente.contratoId});
       if(d&&d.ok!==false&&Array.isArray(d.redes)){ setRedes(d.redes); setSt("ready"); return; }
@@ -1391,7 +1391,7 @@ function MeuWifi({cliente}){
       if(d&&d.ok===false) throw new Error((d&&(d.mensagem||d.error))||"não aplicou");
       setMsg("Pedido enviado! A troca pode levar até 1 minuto pra valer. Depois reconecte seus aparelhos com o novo nome e senha.");
       setEditar(false); setNome(""); setSenha("");
-      setTimeout(carregar,4000);
+      setTimeout(()=>carregar(true),4000);
     }catch(e){ setMsg("Não deu pra alterar agora. "+((e&&e.message)?e.message:"")+" Tente de novo em instantes."); }
     setSalvando(false);
   }
@@ -1551,7 +1551,7 @@ function ZoomVideo({ children, semBotoes }) {
   );
 }
 
-// vivo = { nome, som, alternaSom, gravacoes }: tela cheia nova do ao vivo, por enquanto só no iPhone (22/12/2026)
+// vivo = { nome, som, alternaSom, gravacoes }: tela cheia nova do ao vivo nos celulares (22/12/2026)
 function CaixaVideo({ children, carregando, texto, vivo }) {
   const [cheio, setCheio] = useState(false);
   const [deitar, setDeitar] = useState(true);
@@ -1565,7 +1565,7 @@ function CaixaVideo({ children, carregando, texto, vivo }) {
     const ov = document.body.style.overflow; document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("popstate", volta); window.removeEventListener("resize", med); document.body.style.overflow = ov; };
   }, [cheio]);
-  const novo = !!vivo && cheio && ehApple();
+  const novo = !!vivo && cheio && ehCelular();
   const [barra, setBarra] = useState(true);
   const [toque, setToque] = useState(0);       // cada toque num botão reinicia a contagem
   useEffect(() => {
@@ -1617,7 +1617,7 @@ function CaixaVideo({ children, carregando, texto, vivo }) {
 // Relatório do player para o servidor quando a gravação não toca (aparece no log do painel: grep "appcam diag")
 const diagCam = (d) => { try { fetch(`${CAM_BASE}/appcam/diag`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...d, ua: navigator.userAgent }) }).catch(() => {}); } catch (e) {} };
 
-function PlayerCam({ src, player, som, aoErro, aoTocar, gravacao }) {
+function PlayerCam({ src, player, som, aoErro, aoTocar, gravacao, aoTravar }) {
   const ref = useRef(null);
   useEffect(() => {
     const v = ref.current; if (!v || !src) return;
@@ -1660,10 +1660,17 @@ function PlayerCam({ src, player, som, aoErro, aoTocar, gravacao }) {
       };
       roda();
     }
-    return () => { vivo = false; clearTimeout(vigia); evs.forEach(n => v.removeEventListener(n, ouv)); v.removeEventListener("playing", tocou); limpa(); };
+    // ao vivo parado por 20 s (rede caiu, câmera reiniciou, celular engasgou): avisa para religar
+    let vigiaVivo = null, ult = -1, parado = 0;
+    if (!gravacao && aoTravar) vigiaVivo = setInterval(() => {
+      if (document.hidden || (v.paused && v.readyState >= 3)) { parado = 0; return; }
+      if (v.currentTime !== ult) { ult = v.currentTime; parado = 0; return; }
+      parado += 5; if (parado >= 20) { parado = 0; aoTravar(); }
+    }, 5000);
+    return () => { vivo = false; clearTimeout(vigia); clearInterval(vigiaVivo); evs.forEach(n => v.removeEventListener(n, ouv)); v.removeEventListener("playing", tocou); limpa(); };
   }, [src]);
   useEffect(() => { if (ref.current) ref.current.muted = !som; }, [som]);
-  const semControles = !gravacao && ehApple();
+  const semControles = !gravacao && ehCelular();
   return <video ref={ref} onClick={semControles ? () => { const v = ref.current; if (v && v.paused) v.play().catch(() => {}); } : undefined} playsInline autoPlay muted controls={!semControles} controlsList="nofullscreen noremoteplayback" disablePictureInPicture style={{ width: "100%", aspectRatio: "16/9", background: "#000", display: "block", borderRadius: 14 }} />;
 }
 
@@ -1676,6 +1683,9 @@ const hhmm = ts => new Date(ts * 1000).toLocaleTimeString("pt-BR", { hour: "2-di
 const nomeDia = (off) => { if (off === 0) return "Hoje"; if (off === 1) return "Ontem"; const d = new Date(inicioDia(off) * 1000); return `${DIAS_SEM[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`; };
 const chipSt = (ativo) => ({ background: ativo ? C.y : "transparent", color: ativo ? C.navy : C.t, border: `1.5px solid ${ativo ? C.y : C.line2}`, borderRadius: 999, padding: "8px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 40, whiteSpace: "nowrap", fontFamily: "inherit" });
 const rolaX = { display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, WebkitOverflowScrolling: "touch", scrollbarWidth: "none" };
+
+// celular (iPhone e Android): ao vivo com a barra nova e o som só tira o mudo, sem recarregar o vídeo
+const ehCelular = () => ehApple() || /Android/i.test(navigator.userAgent);
 
 // Baixar vídeo: no APK abre no navegador do celular (ele baixa); no iPhone/web prepara o arquivo e abre "Salvar vídeo" (compartilhar)
 const nomeArq = (cam, ts) => { const d = new Date(ts * 1000), z = n => String(n).padStart(2, "0"); return `Oryx-${String(cam.nome || "camera").normalize("NFD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.mp4`; };
@@ -1910,7 +1920,8 @@ function AlertasCam({ cam }) {
   const [regras, setRegras] = useState(null);
   const [edita, setEdita] = useState(null);   // null | "novo" | regra
   const [msg, setMsg] = useState("");
-  useEffect(() => { camPost("/appcam/regras", { camera_id: cam.id }).then(d => setRegras(d.regras || [])).catch(e => { setMsg(e.message); setRegras([]); }); }, [cam.id]);
+  const carrega = () => { setMsg(""); setRegras(null); camPost("/appcam/regras", { camera_id: cam.id }).then(d => setRegras(d.regras || [])).catch(e => { setMsg("Não deu para carregar os alertas. " + e.message); setRegras(false); }); };
+  useEffect(carrega, [cam.id]);
   const acao = async (caminho, corpo) => { setMsg(""); try { const d = await camPost(caminho, { camera_id: cam.id, ...corpo }); setRegras(d.regras || []); } catch (e) { setMsg(e.message); } };
   if (edita) return <EditorAlerta cam={cam} regra={edita === "novo" ? null : edita} aoSalvar={rs => { setRegras(rs); setEdita(null); }} aoCancelar={() => setEdita(null)} />;
   const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 14 };
@@ -1921,6 +1932,7 @@ function AlertasCam({ cam }) {
       <p style={{ color: C.s, fontSize: 14, margin: 0, lineHeight: 1.5 }}>Receba no WhatsApp uma foto e o vídeo quando alguém entrar numa área ou passar por uma linha que você marcar na imagem.</p>
       {msg && <p style={{ color: C.r, fontSize: 14, margin: 0 }}>{msg}</p>}
       {regras === null && <Osso h={90} r={16} />}
+      {regras === false && <button onClick={carrega} style={{ ...chipSt(true), minHeight: 48 }}>↻ Tentar de novo</button>}
       {regras && regras.map(r => (
         <div key={r.id} style={{ ...card, display: "flex", flexDirection: "column", gap: 8, opacity: r.ativo ? 1 : 0.6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -1938,7 +1950,7 @@ function AlertasCam({ cam }) {
           </div>
         </div>
       ))}
-      {regras && !regras.length && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>Nenhum alerta ainda.</p>}
+      {regras && !regras.length && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>Nenhum alerta nesta câmera ainda. Cada câmera tem os seus.</p>}
       {regras && regras.length < 10 && <button onClick={() => setEdita("novo")} style={{ ...chipSt(true), minHeight: 48 }}>＋ Novo alerta</button>}
     </div>
   );
@@ -1953,6 +1965,10 @@ function MinhasCameras({ goBack, cliente }) {
   const [erroVideo, setErroVideo] = useState("");
   const [aba, setAba] = useState("vivo");    // vivo | grav | alertas
   const areaVivo = useRef(null);
+  const [semAudio, setSemAudio] = useState(false);   // Android: o áudio travou o vídeo nesta câmera
+  const [vezVivo, setVezVivo] = useState(0);         // muda = religa o vídeo
+  const falhas = useRef(0);
+  useEffect(() => { setSom(false); }, [aba]);        // voltar para o ao vivo recria o vídeo, que começa mudo
   const [agora, setAgora] = useState(Date.now());
 
   async function carregar() {
@@ -1968,19 +1984,31 @@ function MinhasCameras({ goBack, cliente }) {
   useEffect(() => { carregar(); }, [cliente.contratoId]);
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 10000); return () => clearInterval(t); }, []);  // foto da lista se renova
 
-  function abre(c) { setSel(c); setErroVideo(""); setSom(false); setAba("vivo"); window.scrollTo(0, 0); }
+  function abre(c) { setSel(c); setErroVideo(""); setSom(false); setSemAudio(false); falhas.current = 0; setAba("vivo"); window.scrollTo(0, 0); }
   const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" };
   const chip = (ativo) => ({ background: ativo ? C.y : "transparent", color: ativo ? C.navy : C.t, border: `1.5px solid ${ativo ? C.y : C.line2}`, borderRadius: 999, padding: "8px 14px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 40 });
 
   if (sel) {
     // só a qualidade leve (16/12/2026): no celular o HD com som travava e gasta muito 4G
-    // iPhone (22/12/2026): o fluxo já vem com o áudio e o botão só tira o mudo, no próprio toque. Trocar de fluxo recriava o vídeo
-    // e o iPhone não deixa um vídeo novo tocar com som sozinho (ficava "Som ligado" mas mudo).
-    const src = ehApple() ? (sel.leve_som || sel.leve) : som ? sel.leve_som : sel.leve;
+    // Celular (22/12/2026): o fluxo já vem com o áudio e o botão só tira o mudo, no próprio toque. Trocar de fluxo recriava o vídeo
+    // e um vídeo novo não toca com som sozinho (ficava "Som ligado" mas mudo).
+    const src = ehCelular() ? (!semAudio && sel.leve_som || sel.leve) : som ? sel.leve_som : sel.leve;
     const alternaSom = () => {
+      if (semAudio) { setErroVideo("O som não funcionou neste celular. Saia da câmera e entre de novo para tentar."); return; }
       const v = areaVivo.current && areaVivo.current.querySelector("video");
-      if (v && ehApple()) { v.muted = som; if (v.paused) v.play().catch(() => {}); }
+      if (v && ehCelular()) { v.muted = som; if (v.paused) v.play().catch(() => {}); }
       setSom(!som);
+    };
+    const religa = () => {
+      // no Android o áudio dessas câmeras já travou vídeo: primeiro tira o áudio
+      if (/Android/i.test(navigator.userAgent) && !semAudio && sel.leve_som && sel.leve) { setSemAudio(true); setSom(false); setErroVideo("Seguindo sem som para a imagem não travar."); return; }
+      if (falhas.current++ < 3) { setSom(false); setVezVivo(n => n + 1); return; }
+      setErroVideo("Câmera sem sinal agora.");
+    };
+    const tentaDeNovo = async () => {
+      falhas.current = 0; setErroVideo(""); setSom(false);
+      try { const d = await camPost("/appcam/lista", { contrato: cliente.contratoId }); const c = (d.cameras || []).find(x => x.id === sel.id); if (c) { setCams(d.cameras); setSel(c); } } catch (e) {}  // links valem 12 h: busca novos
+      setVezVivo(n => n + 1);
     };
     const abas = [["vivo", "● Ao vivo"], ["grav", "🎞 Gravações"], ["alertas", "🔔 Alertas"]];
     return (
@@ -1990,8 +2018,9 @@ function MinhasCameras({ goBack, cliente }) {
         <div style={{ display: "flex", background: C.surf2, borderRadius: 14, padding: 4, gap: 4 }}>
           {abas.map(([k, n]) => <button key={k} onClick={() => setAba(k)} style={{ flex: 1, border: "none", borderRadius: 11, padding: "10px 4px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: aba === k ? C.card : "transparent", color: aba === k ? C.t : C.s, boxShadow: aba === k ? "0 1px 4px rgba(0,0,0,.12)" : "none" }}>{n}</button>)}
         </div>
-        {aba === "vivo" && <><div ref={areaVivo}><CaixaVideo vivo={{ nome: sel.nome, som, alternaSom, gravacoes: () => setAba("grav") }}><PlayerCam key={src} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} /></CaixaVideo></div>
+        {aba === "vivo" && <><div ref={areaVivo}><CaixaVideo vivo={{ nome: sel.nome, som, alternaSom, gravacoes: () => setAba("grav") }}><PlayerCam key={src + "|" + vezVivo} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} aoTravar={religa} aoTocar={() => setErroVideo(m => semAudio ? m : "")} /></CaixaVideo></div>
           {erroVideo && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>{erroVideo}</p>}
+          {erroVideo && <button onClick={tentaDeNovo} style={{ ...chip(true), alignSelf: "flex-start" }}>↻ Tentar de novo</button>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button onClick={alternaSom} style={chip(som)}>{som ? "🔊 Som ligado" : "🔇 Sem som"}</button>
           </div>
