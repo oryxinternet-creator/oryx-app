@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Browser } from "@capacitor/browser";
+import Assinaturas from "./Assinaturas.jsx";
 
 /* ──────────────────────────────────────────────────────────────────────────
    Oryx TELECOMUNICAÇÕES — App do Cliente (conectado ao n8n)
@@ -1335,13 +1336,17 @@ const abrirNoApp=async(url)=>{
   window.open(url,"_blank");
 };
 
-const MeusApps=({goBack})=>{
+// Assinaturas pelo app: em teste — só iPhone e só no contrato do Daniel, sem cobrança
+const podeAssinar = cliente => ehApple() && String(cliente && cliente.contratoId) === "50";
+
+const MeusApps=({goBack,cliente,goTo})=>{
   const PORTAL=CFG.portal;
   const abrir=async(u)=>{ try{ await Browser.open({url:u,presentationStyle:"fullscreen"}); }catch(e){ window.open(u,"_blank"); } };
   return(
     <div style={{padding:"20px 16px 24px",display:"flex",flexDirection:"column",gap:16}}>
       <h2 style={{color:C.t,fontSize:20,fontWeight:800,margin:0}}>Meus Apps</h2>
       <p style={{color:C.s,fontSize:14,margin:"-6px 0 0"}}>Acesse os serviços inclusos no seu plano</p>
+      {podeAssinar(cliente) && <button onClick={()=>goTo("assinar")} style={{background:C.y,color:C.navy,border:"none",borderRadius:16,padding:"16px 18px",fontSize:16,fontWeight:800,cursor:"pointer",fontFamily:"inherit",textAlign:"left"}}>➕ Contratar apps e planos ›<span style={{display:"block",fontSize:13,fontWeight:500,marginTop:2}}>Disney+, Deezer, dias de gravação e mais</span></button>}
 
       <div style={{background:C.surf,border:`1px solid ${C.b}`,borderRadius:18,padding:"22px 18px",display:"flex",flexDirection:"column",alignItems:"center",gap:8,textAlign:"center"}}>
         <div style={{width:64,height:64,borderRadius:18,background:`rgba(${C.yRgb},0.14)`,display:"flex",alignItems:"center",justifyContent:"center",color:C.yd}}><Ic n="tv" size={30} w={1.9}/></div>
@@ -2225,7 +2230,8 @@ export default function App(){
     home:<Home goTo={goTo} cliente={cliente} theme={theme} toggleTheme={toggleTheme} varios={conta&&conta.contratos.length>1} onTrocar={()=>setScreen("selecao")}/>,
     boleto:<Boleto goBack={goBack} goTo={goTo} cliente={cliente}/>,
     velocidade:<Velocidade goBack={goBack}/>,
-    apps:<MeusApps goBack={goBack}/>,
+    apps:<MeusApps goBack={goBack} cliente={cliente} goTo={goTo}/>,
+    assinar:<Assinaturas C={C} Back={Back} goBack={()=>{setScreen("main");setTab("apps");}} cliente={cliente||{}}/>,
     wifi:<MeuWifi cliente={cliente}/>,
     cameras:<MinhasCameras goBack={goBack} cliente={cliente}/>,
     consumo:<Consumo goBack={goBack} cliente={cliente}/>,
