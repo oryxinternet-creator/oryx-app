@@ -1743,6 +1743,28 @@ function rolaAte(el) {
   try { r.scrollTo({ top: r.scrollTop + el.getBoundingClientRect().top - r.getBoundingClientRect().top - folga, behavior: "smooth" }); } catch (e) {}
 }
 
+function NomeCamera({ cam, aoSalvar }) {
+  const [edita, setEdita] = useState(false);
+  const [nome, setNome] = useState(cam.nome);
+  const [erro, setErro] = useState("");
+  const [indo, setIndo] = useState(false);
+  async function salva(e) {
+    e.preventDefault(); setErro(""); setIndo(true);
+    try { const r = await camPost("/appcam/renomear", { camera_id: cam.id, nome }); aoSalvar(r.nome); setEdita(false); }
+    catch (er) { setErro(er.message || "Não deu para salvar. Tente de novo."); }
+    setIndo(false);
+  }
+  if (!edita) return <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <h2 style={{ color: C.t, fontSize: 18, fontWeight: 700, margin: 0, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{cam.nome}</h2>
+    <button onClick={() => { setNome(cam.nome); setErro(""); setEdita(true); }} style={{ ...chipSt(false), flex: "none" }}>✏️ Mudar nome</button></div>;
+  return <form onSubmit={salva} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <input value={nome} onChange={e => setNome(e.target.value)} maxLength={40} autoFocus aria-label="Nome da câmera" placeholder="ex.: Garagem" style={{ minHeight: 44, borderRadius: 12, border: `1.5px solid ${C.line2}`, background: C.card, color: C.t, fontSize: 16, padding: "0 12px", fontFamily: "inherit" }} />
+    <div style={{ display: "flex", gap: 8 }}><button type="submit" disabled={indo} style={chipSt(true)}>{indo ? "Salvando…" : "Salvar"}</button>
+      <button type="button" onClick={() => setEdita(false)} style={chipSt(false)}>Cancelar</button></div>
+    {erro && <small style={{ color: C.r }}>{erro}</small>}
+  </form>;
+}
+
 function GravacoesCam({ cam }) {
   const dias = Math.max(1, Math.min(30, cam.dias || 3));
   const [off, setOff] = useState(0);
@@ -2046,7 +2068,7 @@ function MinhasCameras({ goBack, cliente }) {
     return (
       <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
         <Back onClick={() => setSel(null)} />
-        <h2 style={{ color: C.t, fontSize: 18, fontWeight: 700, margin: 0 }}>{sel.nome}</h2>
+        <NomeCamera key={sel.id} cam={sel} aoSalvar={nome => { setSel(a => ({ ...a, nome })); setCams(L => L.map(x => x.id === sel.id ? { ...x, nome } : x)); }} />
         <div style={{ position: "sticky", top: 0, zIndex: 20, background: C.bg, padding: "4px 0", margin: "-4px 0" }}><div style={{ display: "flex", background: C.surf2, borderRadius: 14, padding: 4, gap: 4 }}>
           {abas.map(([k, n]) => <button key={k} onClick={() => setAba(k)} style={{ flex: 1, border: "none", borderRadius: 11, padding: "10px 4px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: aba === k ? C.card : "transparent", color: aba === k ? C.t : C.s, boxShadow: aba === k ? "0 1px 4px rgba(0,0,0,.12)" : "none" }}>{n}</button>)}
         </div></div>
