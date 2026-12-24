@@ -1,6 +1,7 @@
 // Assinaturas pelo app (24/12/2026) — DEMONSTRAÇÃO: nada é cobrado nem enviado ao SGP.
 // Só iPhone e só no contrato de teste (ver App.jsx). Para funcionar de verdade faltam os planos no SGP e o servidor.
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 
 const SITE = "https://oryxinternet.com.br/assets/apps/";
 const NIVEIS = [
@@ -23,7 +24,7 @@ function proximoVencimento(cliente) {
 
 function Assinatura({ C, onMuda, firma }) {
   const ref = useRef(null); const risco = useRef(null);
-  const pos = e => { const r = ref.current.getBoundingClientRect(), t = e.touches ? e.touches[0] : e; return [(t.clientX - r.left) * 600 / r.width, (t.clientY - r.top) * 200 / r.height]; };
+  const pos = e => { const r = ref.current.getBoundingClientRect(), t = e.touches ? e.touches[0] : e; return [Math.max(2, Math.min(598, (t.clientX - r.left) * 600 / r.width)), Math.max(2, Math.min(198, (t.clientY - r.top) * 200 / r.height))]; };
   const ini = e => { ref.current.setPointerCapture?.(e.pointerId); risco.current = { p: pos(e), n: risco.current?.n || 0 }; };
   const move = e => { const a = risco.current; if (!a?.p) return; const x = ref.current.getContext("2d"), p = pos(e); x.lineWidth = 3; x.lineCap = "round"; x.strokeStyle = "#1a1830"; x.beginPath(); x.moveTo(...a.p); x.lineTo(...p); x.stroke(); a.n += Math.hypot(p[0] - a.p[0], p[1] - a.p[1]); a.p = p; if (a.n > 120) onMuda(true); };
   const fim = () => { if (risco.current) risco.current.p = null; if (ref.current) firma.current = ref.current.toDataURL("image/png"); };
@@ -65,8 +66,8 @@ export default function Assinaturas({ C, Back, goBack, cliente }) {
     {tem(item.id) ? <span style={{ ...botao(false), display: "flex", alignItems: "center", cursor: "default", opacity: .6 }}>✓ Seu</span> : <button onClick={() => abre(item)} style={botao(true)}>Contratar</button>}
   </div>;
   const quadro = txt => <span style={{ width: 46, height: 46, borderRadius: 12, background: `rgba(${C.yRgb},0.16)`, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", fontSize: 15, fontWeight: 800, color: C.t }}>{txt}</span>;
-  const folha = (filhos) => <div style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-    <div style={{ background: C.bg, width: "100%", maxWidth: 520, maxHeight: "92%", overflowY: "auto", borderRadius: "22px 22px 0 0", padding: "20px 16px calc(20px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: 12, boxSizing: "border-box" }}>{filhos}</div></div>;
+  const folha = (filhos) => createPortal(<div style={{ fontFamily: "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+    <div style={{ background: C.bg, width: "100%", maxWidth: 520, maxHeight: "92%", overflowY: "auto", borderRadius: "22px 22px 0 0", padding: "20px 16px calc(20px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: 12, boxSizing: "border-box" }}>{filhos}</div></div>, document.body);
 
   return <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
     <Back onClick={goBack} />
