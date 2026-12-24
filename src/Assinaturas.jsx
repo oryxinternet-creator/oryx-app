@@ -39,7 +39,8 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
   const [aba, setAba] = useState(alvo ? "camera" : "apps");
   const [cams, setCams] = useState(null);
   const [camId, setCamId] = useState(alvo ? alvo.cam : null);
-  useEffect(() => { api("/appcam/lista", { contrato: cliente.contratoId }).then(d => setCams(d.cameras || [])).catch(() => setCams([])); }, []);
+  const buscaCams = () => api("/appcam/lista", { contrato: cliente.contratoId }).then(d => setCams(d.cameras || [])).catch(() => setCams(L => L || []));
+  useEffect(() => { buscaCams(); }, []);
   const [meus, setMeus] = useState(() => lerAssinaturas(cliente));
   const [indo, setIndo] = useState(false);
   // o servidor é quem manda: a lista se atualiza sozinha quando o atendente ativa
@@ -48,10 +49,11 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
     const L = r.itens || []; setMeus(L); try { localStorage.setItem(chave(cliente), JSON.stringify(L.map(({ assinatura, ...m }) => m))); } catch (e) {}
     return L;
   }
-  const faz = async (acao, dados, ok) => { setIndo(true); setAviso(""); try { await servidor(acao, dados); if (ok) setAviso(ok); } catch (e) { setAviso(e.message); } setIndo(false); };
+  const faz = async (acao, dados, ok) => { setIndo(true); setAviso(""); try { await servidor(acao, dados); buscaCams(); if (ok) setAviso(ok); } catch (e) { setAviso(e.message); } setIndo(false); };
   useEffect(() => { servidor("lista").catch(e => setAviso(e.message)); const t = setInterval(() => servidor("lista").catch(() => {}), 8000); return () => clearInterval(t); }, []);
   const [envio, setEnvio] = useState(null);      // passo do envio (0..2)
   const [recibo, setRecibo] = useState(null);
+  const [pedindoDias, setPedindoDias] = useState(false);
   const venc = proximoVencimento(cliente);
   const firma = useRef("");
   const [pede, setPede] = useState(null);        // {id, nome, valor, detalhe}
@@ -62,11 +64,11 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
   const tem = id => meus.some(m => m.item_id === id && m.status !== "recusado");
   const abre = item => { setCiente(false); setAssinou(false); setAviso(""); setPede(item); };
   const contrata = async () => {
-    const item = pede; setPede(null); setAviso(""); setEnvio(0);
+    const item = pede; setPedindoDias(item.id.startsWith("dias:")); setPede(null); setAviso(""); setEnvio(0);
     const passo = setTimeout(() => setEnvio(1), 700);
     try {
       const L = await servidor("pedir", { item_id: item.id, nome: item.nome, valor: item.valor, assinatura: firma.current, cliente: cliente.nome });
-      clearTimeout(passo); setEnvio(2); setTimeout(() => { setEnvio(null); setRecibo(L.find(m => (m.item_id === item.id || m.item_id.startsWith(item.id + ":")) && m.status === "aguardando") || L[0]); }, 800);
+      clearTimeout(passo); buscaCams(); setEnvio(2); setTimeout(() => { setEnvio(null); setRecibo(L.find(m => (m.item_id === item.id || m.item_id.startsWith(item.id + ":")) && (m.status === "aguardando" || m.status === "ativo")) || L[0]); }, 800);
     } catch (e) { clearTimeout(passo); setEnvio(null); setAviso(e.message); }
   };
   const diasDe = c => {
@@ -102,7 +104,7 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
   return <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
     <Back onClick={goBack} />
     <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>Assinaturas</h2>
-    <div style={{ background: `rgba(${C.yRgb},0.18)`, borderRadius: 12, padding: "10px 12px", color: C.t, fontSize: 13 }}><b>Modo teste.</b> O pedido chega à nossa equipe, mas nada é cobrado.</div>
+    <div style={{ background: `rgba(${C.yRgb},0.18)`, borderRadius: 12, padding: "10px 12px", color: C.t, fontSize: 13 }}><b>Modo teste.</b> Nada é cobrado. A gravação das câmeras muda de verdade; os apps são ativados pela nossa equipe.</div>
     {!alvo && <div style={{ ...card, padding: 14 }}><span style={{ color: C.s, fontSize: 12 }}>Seu plano hoje</span><b style={{ display: "block", color: C.t, fontSize: 15, marginTop: 2 }}>{cliente.plano || "—"}</b><span style={{ color: C.s, fontSize: 12 }}>Para mudar o que já faz parte do contrato, fale com o atendimento.</span></div>}
 
     {!alvo && contratados}
@@ -124,11 +126,11 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
         {cams.filter(c => c.id === camId).map(c => { const { atual, base, pedido } = diasDe(c); return <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <b style={{ color: C.t, fontSize: 15, marginTop: 6 }}>2. Quantos dias guardar em {c.nome}</b>
           {pedido && <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Há um pedido esperando para esta câmera.</p>}
-          {DIAS.filter(([d]) => d >= atual || d > base).map(([d, v]) => { const mais = v - (DIAS.find(x => x[0] === base) || DIAS[0])[1];
+          {DIAS.filter(([d]) => d >= atual).map(([d, v]) => { const mais = v - (DIAS.find(x => x[0] === base) || DIAS[0])[1];
             return <div key={d} style={{ ...card, display: "flex", alignItems: "center", gap: 12, padding: 10 }}>{quadro(d + "d")}
-              <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", color: C.t, fontSize: 14 }}>{d} dias de gravação</b><span style={{ color: C.s, fontSize: 13 }}>{d === atual ? "o que esta câmera tem hoje" : d > base ? "+ " + rs(mais) + " por mês" : "para voltar, use Cancelar"}</span></span>
+              <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", color: C.t, fontSize: 14 }}>{d} dias de gravação</b><span style={{ color: C.s, fontSize: 13 }}>{d === atual ? "o que esta câmera tem hoje" : "+ " + rs(mais) + " por mês"}</span></span>
               {d === atual ? <span style={{ ...botao(false), display: "flex", alignItems: "center", cursor: "default", opacity: .6 }}>✓ Atual</span>
-                : d > base && <button disabled={!!pedido} onClick={() => abre({ id: `dias:${d}:cam${c.id}`, nome: `Gravação ${d} dias · ${c.nome}`, valor: mais, detalhe: `A gravação da câmera ${c.nome} passa de ${atual} para ${d} dias.` })} style={{ ...botao(true), opacity: pedido ? .45 : 1 }}>Contratar</button>}
+                : <button disabled={!!pedido} onClick={() => abre({ id: `dias:${d}:cam${c.id}`, nome: `Gravação ${d} dias · ${c.nome}`, valor: mais, detalhe: `A gravação da câmera ${c.nome} passa de ${atual} para ${d} dias.` })} style={{ ...botao(true), opacity: pedido ? .45 : 1 }}>Contratar</button>}
             </div>; })}
         </div>; })}
         {!camId && <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Cada câmera tem o seu plano.</p>}
@@ -140,8 +142,8 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
     {alvo && contratados}
     {meus.length > 0 && <button onClick={() => faz("zerar", {}, "Teste zerado.")} style={{ background: "none", border: "none", color: C.s, textDecoration: "underline", fontSize: 13, fontFamily: "inherit" }}>Zerar o teste</button>}
     {envio !== null && folha(<div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "10px 0" }} role="status">
-      <b style={{ color: C.t, fontSize: 18 }}>Enviando pedido…</b>
-      {["Registrando sua assinatura", "Enviando para a nossa equipe", "Gerando o protocolo"].map((x, i) => <div key={x} style={{ color: i <= envio ? C.t : C.s, fontSize: 15, opacity: i <= envio ? 1 : .5 }}>{i < envio ? "✅" : i === envio ? "⏳" : "○"} {x}</div>)}
+      <b style={{ color: C.t, fontSize: 18 }}>{pedindoDias ? "Ativando…" : "Enviando pedido…"}</b>
+      {["Registrando sua assinatura", pedindoDias ? "Mudando a gravação da câmera" : "Enviando para a nossa equipe", "Gerando o protocolo"].map((x, i) => <div key={x} style={{ color: i <= envio ? C.t : C.s, fontSize: 15, opacity: i <= envio ? 1 : .5 }}>{i < envio ? "✅" : i === envio ? "⏳" : "○"} {x}</div>)}
     </div>)}
     {recibo && folha(<>
       <div style={{ textAlign: "center" }}><div style={{ fontSize: 44 }}>{recibo.status === "ativo" ? "✅" : "📨"}</div><b style={{ color: C.t, fontSize: 19 }}>{recibo.nome}</b><div style={{ color: C.s, fontSize: 14 }}>{recibo.status === "ativo" ? "Ativado" : "Pedido enviado. Nossa equipe vai ativar no horário de atendimento."}</div></div>
@@ -153,7 +155,7 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
     {pede && folha(<>
       <b style={{ color: C.t, fontSize: 18 }}>Confirmar contratação</b>
       <div style={{ ...card, padding: 14 }}><b style={{ color: C.t, fontSize: 15 }}>{pede.nome}</b><span style={{ display: "block", color: C.t, fontSize: 22, fontWeight: 800, marginTop: 4 }}>+ {rs(pede.valor)} <small style={{ fontSize: 13, color: C.s }}>por mês</small></span>
-        <span style={{ display: "block", color: C.s, fontSize: 13, marginTop: 6 }}>Nossa equipe ativa e o aviso aparece aqui. <b style={{ color: C.t }}>Depois de ativado, o primeiro mês é cobrado inteiro, mesmo que você cancele antes.</b>{pede.detalhe ? " " + pede.detalhe : ""}</span></div>
+        <span style={{ display: "block", color: C.s, fontSize: 13, marginTop: 6 }}>{pede.id.startsWith("dias:") ? "Ativa na hora." : "Nossa equipe ativa e o aviso aparece aqui."} <b style={{ color: C.t }}>Depois de ativado, o primeiro mês é cobrado inteiro, mesmo que você cancele antes.</b>{pede.detalhe ? " " + pede.detalhe : ""}</span></div>
       <label style={{ display: "flex", gap: 10, alignItems: "flex-start", color: C.t, fontSize: 14 }}><input type="checkbox" checked={ciente} onChange={e => setCiente(e.target.checked)} style={{ width: 22, height: 22, flex: "none" }} />Estou ciente de que vou pagar {rs(pede.valor)} a mais por mês e de que, depois de ativado, o primeiro mês é cobrado mesmo se eu cancelar. Autorizo a cobrança.</label>
       <Assinatura C={C} firma={firma} onMuda={setAssinou} />
       <button onClick={contrata} disabled={!ciente || !assinou} style={{ ...botao(true), minHeight: 50, fontSize: 16, opacity: ciente && assinou ? 1 : .45 }}>Assinar e contratar</button>
