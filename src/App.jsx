@@ -1563,7 +1563,7 @@ function destravaToque(el) {
 }
 
 // vivo = { nome, som, alternaSom, gravacoes }: tela cheia nova do ao vivo nos celulares (22/12/2026)
-function CaixaVideo({ children, carregando, texto, vivo }) {
+function CaixaVideo({ children, carregando, texto, vivo, nativo }) {
   const [cheio, setCheio] = useState(false);
   const [deitar, setDeitar] = useState(true);
   const [empe, setEmpe] = useState(typeof window !== "undefined" && window.innerHeight > window.innerWidth);
@@ -1597,6 +1597,14 @@ function CaixaVideo({ children, carregando, texto, vivo }) {
   };
   const fecha = () => { try { if (history.state && history.state.telaCheia) { history.back(); return; } } catch (e) {} setCheio(false); };
   const gira = cheio && deitar && empe;
+  // Gravação no iPhone: tela grande do próprio iPhone (o botão por cima do vídeo ficava embaixo dos controles dele)
+  const telaDoIphone = () => {
+    const v = raiz.current && raiz.current.querySelector("video");
+    if (v && v.webkitEnterFullscreen) {
+      try { v.addEventListener("webkitendfullscreen", () => [60, 450].forEach(ms => setTimeout(() => destravaToque(raiz.current), ms)), { once: true }); v.webkitEnterFullscreen(); return; } catch (e) {}
+    }
+    setCheio(true);
+  };
   const pilula = { zIndex: 4, height: 48, padding: "0 18px", borderRadius: 999, border: "2px solid rgba(255,255,255,.85)", background: "rgba(0,0,0,.7)", color: "#fff", fontSize: 16, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
   const bt = { position: "absolute", zIndex: 3, width: 46, height: 46, borderRadius: "50%", border: "none", background: "rgba(0,0,0,.6)", color: "#fff", fontSize: 22, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontFamily: "inherit" };
   const carga = carregando && <div style={{ position: "absolute", inset: 0, zIndex: 2, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, background: "rgba(0,0,0,.55)", color: "#fff", borderRadius: cheio ? 0 : 14, pointerEvents: "none", textAlign: "center", padding: 12 }}>
@@ -1606,7 +1614,7 @@ function CaixaVideo({ children, carregando, texto, vivo }) {
     <div ref={raiz} onClick={tocaTela} className={cheio ? "cv-cheio" : ""} style={cheio ? { position: "fixed", inset: 0, zIndex: 10000, background: "#000" } : { position: "relative" }}>
       <style>{CSS_CV}</style>
       <div style={gira ? { position: "absolute", top: "50%", left: "50%", width: "100vh", height: "100vw", transform: "translate(-50%,-50%) rotate(90deg)" } : cheio ? { position: "absolute", inset: 0 } : { position: "relative" }}>
-        <ZoomVideo semBotoes={novo}>{children}</ZoomVideo>{carga}
+        <ZoomVideo semBotoes={novo || (!!nativo && !cheio)}>{children}</ZoomVideo>{carga}
         {novo && barra && <>
           <div style={{ position: "absolute", zIndex: 4, top: gira ? 12 : "calc(12px + env(safe-area-inset-top))", left: gira ? "calc(12px + env(safe-area-inset-top))" : "calc(12px + env(safe-area-inset-left))", display: "flex", alignItems: "center", gap: 8, background: "rgba(0,0,0,.65)", color: "#fff", borderRadius: 999, padding: "8px 14px", fontSize: 14, fontWeight: 800, pointerEvents: "none" }}>
             <span style={{ color: "#ff5a5a" }}>●</span>{vivo.nome} · Ao vivo</div>
@@ -1619,12 +1627,13 @@ function CaixaVideo({ children, carregando, texto, vivo }) {
         </>}
         {novo ? null : cheio
           ? <button onClick={fecha} aria-label="Sair da tela cheia" style={{ ...pilula, position: "absolute", top: gira ? 14 : "calc(14px + env(safe-area-inset-top))", right: gira ? 14 : "calc(14px + env(safe-area-inset-right))" }}>✕ Fechar</button>
-          : <button onClick={() => setCheio(true)} aria-label="Tela cheia" style={{ ...bt, top: 8, right: 8, width: 40, height: 40, fontSize: 18 }}>⛶</button>}
+          : !nativo && <button onClick={() => setCheio(true)} aria-label="Tela cheia" style={{ ...bt, top: 8, right: 8, width: 40, height: 40, fontSize: 18 }}>⛶</button>}
       </div>
       {cheio && !novo && <div style={{ position: "fixed", zIndex: 10001, top: "calc(10px + env(safe-area-inset-top))", left: "calc(10px + env(safe-area-inset-left))", display: "flex", gap: 8 }}>
         <button onClick={fecha} aria-label="Fechar" style={pilula}>✕ Fechar</button>
         {empe && <button onClick={() => setDeitar(!deitar)} aria-label="Girar" style={{ ...pilula, padding: "0 14px" }}>⟲ {deitar ? "Em pé" : "Deitar"}</button>}
       </div>}
+      {nativo && !cheio && <button onClick={telaDoIphone} style={{ ...pilula, display: "block", width: "100%", marginTop: 8, background: "#F5C200", borderColor: "#F5C200", color: "#1a1830" }}>⛶ Tela grande</button>}
     </div>
   );
 }
@@ -1726,6 +1735,14 @@ function BotaoBaixar({ url, nome }) {
   return <span style={{ display: "inline-flex", flexDirection: "column", gap: 4 }}><button onClick={inicia} style={b}>⬇ Baixar</button>{st && st.erro && <small style={{ color: C.r }}>{st.erro}</small>}</span>;
 }
 
+function rolaAte(el) {
+  let r = el && el.parentElement;
+  while (r && !/(auto|scroll)/.test(getComputedStyle(r).overflowY)) r = r.parentElement;
+  if (!r) return;
+  const folga = 66 + parseFloat(getComputedStyle(r).paddingTop || 0); // deixa as abas da câmera à vista
+  try { r.scrollTo({ top: r.scrollTop + el.getBoundingClientRect().top - r.getBoundingClientRect().top - folga, behavior: "smooth" }); } catch (e) {}
+}
+
 function GravacoesCam({ cam }) {
   const dias = Math.max(1, Math.min(30, cam.dias || 3));
   const [off, setOff] = useState(0);
@@ -1739,7 +1756,7 @@ function GravacoesCam({ cam }) {
   const [esc, setEsc] = useState(86400);      // tamanho da faixa em segundos
   const [jan, setJan] = useState(null);       // começo da faixa (null = automático)
   const topo = useRef(null);
-  const mostra = (v) => { setErro(""); setVideo(v); setCarregando(true); setTimeout(() => { try { topo.current && topo.current.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 30); };
+  const mostra = (v) => { setErro(""); setVideo(v); setCarregando(true); setTimeout(() => rolaAte(topo.current), 30); };
   const d0 = inicioDia(off), agora = Math.floor(Date.now() / 1000);
   const ini = hora === "" ? d0 : d0 + Number(hora) * 3600, fim = Math.min(agora, hora === "" ? d0 + 86400 : ini + 3600);
   useEffect(() => {
@@ -1775,7 +1792,7 @@ function GravacoesCam({ cam }) {
           <span style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.3 }}><b>{carregando ? "Abrindo" : "Vendo agora"}:</b> {video.titulo}<span style={{ display: "block", fontSize: 12, opacity: .8 }}>{nomeDia(off)}{video.clipe ? " · clipe do movimento" : " · gravação"}</span></span>
           <button onClick={() => { setVideo(null); setCarregando(false); }} aria-label="Fechar vídeo" style={{ background: "rgba(0,0,0,.12)", border: "none", borderRadius: 999, width: 34, height: 34, fontSize: 16, color: C.navy, cursor: "pointer", flex: "none" }}>✕</button>
         </div>
-        <CaixaVideo carregando={carregando} texto={video.titulo}>
+        <CaixaVideo carregando={carregando} texto={video.titulo} nativo={ehApple()}>
           {video.tipo === "clip"
             ? <video key={video.url} src={video.url} poster={video.poster} controls controlsList="nofullscreen noremoteplayback" disablePictureInPicture playsInline autoPlay onPlaying={() => setCarregando(false)} onError={() => { setCarregando(false); setErro("Não deu para abrir esse vídeo."); }} style={{ width: "100%", aspectRatio: "16/9", background: "#000", display: "block", borderRadius: 14 }} />
             : <PlayerCam key={video.url} src={video.url} player={`${CAM_BASE}${cam.player}`} som={true} gravacao aoTocar={() => setCarregando(false)} aoErro={(m) => { setCarregando(false); setErro(m || "Não achei gravação nesse horário."); }} />}
@@ -2030,9 +2047,9 @@ function MinhasCameras({ goBack, cliente }) {
       <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
         <Back onClick={() => setSel(null)} />
         <h2 style={{ color: C.t, fontSize: 18, fontWeight: 700, margin: 0 }}>{sel.nome}</h2>
-        <div style={{ display: "flex", background: C.surf2, borderRadius: 14, padding: 4, gap: 4 }}>
+        <div style={{ position: "sticky", top: 0, zIndex: 20, background: C.bg, padding: "4px 0", margin: "-4px 0" }}><div style={{ display: "flex", background: C.surf2, borderRadius: 14, padding: 4, gap: 4 }}>
           {abas.map(([k, n]) => <button key={k} onClick={() => setAba(k)} style={{ flex: 1, border: "none", borderRadius: 11, padding: "10px 4px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: aba === k ? C.card : "transparent", color: aba === k ? C.t : C.s, boxShadow: aba === k ? "0 1px 4px rgba(0,0,0,.12)" : "none" }}>{n}</button>)}
-        </div>
+        </div></div>
         {aba === "vivo" && <><div ref={areaVivo}><CaixaVideo vivo={{ nome: sel.nome, som, alternaSom, gravacoes: () => setAba("grav") }}><PlayerCam key={src + "|" + vezVivo} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} aoTravar={religa} aoTocar={() => setErroVideo(m => semAudio ? m : "")} /></CaixaVideo></div>
           {erroVideo && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>{erroVideo}</p>}
           {erroVideo && <button onClick={tentaDeNovo} style={{ ...chip(true), alignSelf: "flex-start" }}>↻ Tentar de novo</button>}
