@@ -2016,7 +2016,7 @@ function AlertasCam({ cam }) {
   );
 }
 
-function MinhasCameras({ goBack, cliente }) {
+function MinhasCameras({ goBack, cliente, assinar }) {
   const [st, setSt] = useState("load");      // load | ready | erro
   const [cams, setCams] = useState([]);
   const [msg, setMsg] = useState("");
@@ -2078,6 +2078,7 @@ function MinhasCameras({ goBack, cliente }) {
         <div style={{ position: "sticky", top: 0, zIndex: 20, background: C.bg, padding: "4px 0", margin: "-4px 0" }}><div style={{ display: "flex", background: C.surf2, borderRadius: 14, padding: 4, gap: 4 }}>
           {abas.map(([k, n]) => <button key={k} onClick={() => setAba(k)} style={{ flex: 1, border: "none", borderRadius: 11, padding: "10px 4px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: aba === k ? C.card : "transparent", color: aba === k ? C.t : C.s, boxShadow: aba === k ? "0 1px 4px rgba(0,0,0,.12)" : "none" }}>{n}</button>)}
         </div></div>
+        {aba === "grav" && podeAssinar(cliente) && <button onClick={() => assinar(sel.id)} style={{ ...chip(false), width: "100%" }}>🎞 Quero guardar mais dias desta câmera</button>}
         {aba === "vivo" && <><div ref={areaVivo}><CaixaVideo vivo={{ nome: sel.nome, som, alternaSom, gravacoes: () => setAba("grav") }}><PlayerCam key={src + "|" + vezVivo} src={`${CAM_BASE}${src}`} player={`${CAM_BASE}${sel.player}`} som={som} aoErro={setErroVideo} aoTravar={religa} aoTocar={() => setErroVideo(m => semAudio ? m : "")} /></CaixaVideo></div>
           {erroVideo && <p style={{ color: C.s, fontSize: 14, margin: 0 }}>{erroVideo}</p>}
           {erroVideo && <button onClick={tentaDeNovo} style={{ ...chip(true), alignSelf: "flex-start" }}>↻ Tentar de novo</button>}
@@ -2113,7 +2114,8 @@ function MinhasCameras({ goBack, cliente }) {
           style={{ background: C.y, color: C.navy, border: "none", borderRadius: 12, padding: 15, fontSize: 16, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>📹 Quero contratar câmeras</button>
         <p style={{ color: C.s, fontSize: 12, margin: 0, textAlign: "center" }}>Você fala com a nossa equipe pelo WhatsApp e agendamos a instalação.</p></div>}
       {st === "ready" && cams.map(c => (
-        <button key={c.id} onClick={() => !c.bloqueada && abre(c)} style={{ ...card, padding: 0, textAlign: "left", cursor: c.bloqueada ? "default" : "pointer", fontFamily: "inherit" }}>
+        <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <button onClick={() => !c.bloqueada && abre(c)} style={{ ...card, padding: 0, textAlign: "left", cursor: c.bloqueada ? "default" : "pointer", fontFamily: "inherit" }}>
           {c.bloqueada
             ? <div style={{ aspectRatio: "16/9", background: "#22212e", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 40 }}>🔒</div>
             : <img src={`${CAM_BASE}${c.foto}?t=${Math.floor(agora / 10000)}`} alt="" style={{ width: "100%", aspectRatio: "16/9", objectFit: "cover", display: "block", background: "#000" }} />}
@@ -2122,6 +2124,8 @@ function MinhasCameras({ goBack, cliente }) {
             <span style={{ display: "block", color: c.bloqueada ? "#c2410c" : C.s, fontSize: 13, marginTop: 2 }}>{c.bloqueada ? c.mensagem : "Toque para ver ao vivo"}</span>
           </div>
         </button>
+        {podeAssinar(cliente) && !c.bloqueada && <button onClick={() => assinar(c.id)} style={{ ...chip(true), width: "100%" }}>🎞 Mais dias de gravação nesta câmera</button>}
+        </div>
       ))}
     </div>
   );
@@ -2215,7 +2219,8 @@ export default function App(){
   useEffect(()=>{ configPronta.then(c=>{ if(!c)return; CFG={...PADRAO,...c}; try{localStorage.setItem(CKEY,JSON.stringify(c));}catch(e){} setCfgVersao(v=>v+1); }); },[]);
   Object.assign(C, themes[theme], acento());
   const toggleTheme=()=>setTheme(t=>t==="light"?"dark":"light");
-  const goTo=(s)=>{if(!ligado(s))return; if(TABS.includes(s)){setTab(s);setScreen("main");}else setScreen(s);};
+  const [alvo,setAlvo]=useState(null);   // câmera de onde veio a contratação
+  const goTo=(s)=>{if(!ligado(s))return; if(s==="assinar")setAlvo(null); if(TABS.includes(s)){setTab(s);setScreen("main");}else setScreen(s);};
   const abas=TABS.filter(ligado);
   const obrigatorio=APP_BUILD>0&&Number(CFG.versao_minima||0)>APP_BUILD;
   const sugerir=!obrigatorio&&!depois&&APP_BUILD>0&&Number(CFG.versao_atual||0)>APP_BUILD;
@@ -2232,9 +2237,9 @@ export default function App(){
     boleto:<Boleto goBack={goBack} goTo={goTo} cliente={cliente}/>,
     velocidade:<Velocidade goBack={goBack}/>,
     apps:<MeusApps goBack={goBack} cliente={cliente} goTo={goTo}/>,
-    assinar:<Assinaturas C={C} Back={Back} api={camPost} goBack={()=>{setScreen("main");setTab("apps");}} cliente={cliente||{}}/>,
+    assinar:<Assinaturas C={C} Back={Back} api={camPost} alvo={alvo} goBack={()=>{if(alvo){setScreen("cameras");}else{setScreen("main");setTab("apps");}}} cliente={cliente||{}}/>,
     wifi:<MeuWifi cliente={cliente}/>,
-    cameras:<MinhasCameras goBack={goBack} cliente={cliente}/>,
+    cameras:<MinhasCameras goBack={goBack} cliente={cliente} assinar={id=>{setAlvo({cam:id});setScreen("assinar");window.scrollTo(0,0);}}/>,
     consumo:<Consumo goBack={goBack} cliente={cliente}/>,
     suporte:<Suporte goBack={goBack} goTo={goTo}/>,
     desbloqueio:<Desbloqueio goBack={goBack} cliente={cliente}/>,
