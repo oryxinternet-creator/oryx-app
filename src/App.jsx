@@ -2232,7 +2232,7 @@ export default function App(){
     boleto:<Boleto goBack={goBack} goTo={goTo} cliente={cliente}/>,
     velocidade:<Velocidade goBack={goBack}/>,
     apps:<MeusApps goBack={goBack} cliente={cliente} goTo={goTo}/>,
-    assinar:<Assinaturas C={C} Back={Back} goBack={()=>{setScreen("main");setTab("apps");}} cliente={cliente||{}}/>,
+    assinar:<Assinaturas C={C} Back={Back} api={camPost} goBack={()=>{setScreen("main");setTab("apps");}} cliente={cliente||{}}/>,
     wifi:<MeuWifi cliente={cliente}/>,
     cameras:<MinhasCameras goBack={goBack} cliente={cliente}/>,
     consumo:<Consumo goBack={goBack} cliente={cliente}/>,
