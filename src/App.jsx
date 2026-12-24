@@ -1551,19 +1551,34 @@ function ZoomVideo({ children, semBotoes }) {
   );
 }
 
+// iPhone: ao sair da tela cheia o Safari pode ficar com a área de toque antiga (abas não clicam). Força a tela a se redesenhar.
+function destravaToque(el) {
+  let r = el && el.parentElement;
+  while (r && !/(auto|scroll)/.test(getComputedStyle(r).overflowY)) r = r.parentElement;
+  window.scrollTo(0, 0);
+  if (!r) return;
+  const y = r.scrollTop;
+  r.style.overflowY = "hidden"; void r.offsetHeight; r.style.overflowY = "auto";
+  r.scrollTop = y + 1; r.scrollTop = y;
+}
+
 // vivo = { nome, som, alternaSom, gravacoes }: tela cheia nova do ao vivo nos celulares (22/12/2026)
 function CaixaVideo({ children, carregando, texto, vivo }) {
   const [cheio, setCheio] = useState(false);
   const [deitar, setDeitar] = useState(true);
   const [empe, setEmpe] = useState(typeof window !== "undefined" && window.innerHeight > window.innerWidth);
+  const raiz = useRef(null);
   useEffect(() => {
     if (!cheio) return;
     const med = () => setEmpe(window.innerHeight > window.innerWidth);
     const volta = () => setCheio(false);
-    try { history.pushState({ telaCheia: 1 }, ""); } catch (e) {}
+    // No iPhone não mexe no histórico (só o Android tem botão voltar)
+    if (!ehApple()) { try { history.pushState({ telaCheia: 1 }, ""); } catch (e) {} }
     window.addEventListener("popstate", volta); window.addEventListener("resize", med); med();
     const ov = document.body.style.overflow; document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("popstate", volta); window.removeEventListener("resize", med); document.body.style.overflow = ov; };
+    return () => { window.removeEventListener("popstate", volta); window.removeEventListener("resize", med); document.body.style.overflow = ov;
+      if (ehApple()) { const el = raiz.current; [60, 450].forEach(ms => setTimeout(() => destravaToque(el), ms)); }
+    };
   }, [cheio]);
   const novo = !!vivo && cheio && ehCelular();
   const [barra, setBarra] = useState(true);
@@ -1588,7 +1603,7 @@ function CaixaVideo({ children, carregando, texto, vivo }) {
     <span style={{ width: 38, height: 38, border: "4px solid rgba(255,255,255,.3)", borderTopColor: "#FFD633", borderRadius: "50%", animation: "cvGira .9s linear infinite" }} />
     <b style={{ fontSize: 15 }}>Carregando…</b>{texto && <span style={{ fontSize: 13, opacity: .85 }}>{texto}</span>}</div>;
   return (
-    <div onClick={tocaTela} className={cheio ? "cv-cheio" : ""} style={cheio ? { position: "fixed", inset: 0, zIndex: 10000, background: "#000" } : { position: "relative" }}>
+    <div ref={raiz} onClick={tocaTela} className={cheio ? "cv-cheio" : ""} style={cheio ? { position: "fixed", inset: 0, zIndex: 10000, background: "#000" } : { position: "relative" }}>
       <style>{CSS_CV}</style>
       <div style={gira ? { position: "absolute", top: "50%", left: "50%", width: "100vh", height: "100vw", transform: "translate(-50%,-50%) rotate(90deg)" } : cheio ? { position: "absolute", inset: 0 } : { position: "relative" }}>
         <ZoomVideo semBotoes={novo}>{children}</ZoomVideo>{carga}
