@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Browser } from "@capacitor/browser";
-import Assinaturas from "./Assinaturas.jsx";
+import Assinaturas, { lerAssinaturas } from "./Assinaturas.jsx";
 
 /* ──────────────────────────────────────────────────────────────────────────
    Oryx TELECOMUNICAÇÕES — App do Cliente (conectado ao n8n)
@@ -1347,6 +1347,7 @@ const MeusApps=({goBack,cliente,goTo})=>{
       <h2 style={{color:C.t,fontSize:20,fontWeight:800,margin:0}}>Meus Apps</h2>
       <p style={{color:C.s,fontSize:14,margin:"-6px 0 0"}}>Acesse os serviços inclusos no seu plano</p>
       {podeAssinar(cliente) && <button onClick={()=>goTo("assinar")} style={{background:C.y,color:C.navy,border:"none",borderRadius:16,padding:"16px 18px",fontSize:16,fontWeight:800,cursor:"pointer",fontFamily:"inherit",textAlign:"left"}}>➕ Contratar apps e planos ›<span style={{display:"block",fontSize:13,fontWeight:500,marginTop:2}}>Disney+, Deezer, dias de gravação e mais</span></button>}
+      {podeAssinar(cliente) && lerAssinaturas(cliente).length > 0 && <div style={{background:C.surf,border:`1px solid ${C.line}`,borderRadius:16,padding:"12px 16px",color:C.t,fontSize:14,lineHeight:1.9}}><b>Contratados por você (teste)</b>{lerAssinaturas(cliente).map(m=><div key={m.id}>✅ {m.nome}{m.cancelaTs?" · cancelamento pedido":""}</div>)}</div>}
 
       <div style={{background:C.surf,border:`1px solid ${C.b}`,borderRadius:18,padding:"22px 18px",display:"flex",flexDirection:"column",alignItems:"center",gap:8,textAlign:"center"}}>
         <div style={{width:64,height:64,borderRadius:18,background:`rgba(${C.yRgb},0.14)`,display:"flex",alignItems:"center",justifyContent:"center",color:C.yd}}><Ic n="tv" size={30} w={1.9}/></div>
