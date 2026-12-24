@@ -75,14 +75,18 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
     const L = meus.filter(m => m.item_id.startsWith("dias:") && m.item_id.includes(`:cam${c.id}:`));
     const at = L.find(m => m.status === "ativo");
     const base = at ? +at.item_id.split("base")[1] : (c.dias || 3);
-    return { base, atual: at ? +at.item_id.split(":")[1] : base, pedido: L.find(m => m.status === "aguardando") };
+    return { base, at, atual: at ? +at.item_id.split(":")[1] : base, pedido: L.find(m => m.status === "aguardando") };
   };
   const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16 };
   const botao = (cheio) => ({ background: cheio ? C.y : "transparent", color: cheio ? C.navy : C.t, border: `1.5px solid ${cheio ? C.y : C.line2}`, borderRadius: 999, minHeight: 38, padding: "0 14px", fontSize: 14, fontWeight: 800, fontFamily: "inherit", cursor: "pointer", whiteSpace: "nowrap", flex: "none" });
   const linha = (item, icone, sub) => <div key={item.id} style={{ ...card, display: "flex", alignItems: "center", gap: 12, padding: 10 }}>
     {icone}
     <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", color: C.t, fontSize: 14, lineHeight: 1.25 }}>{item.nome}</b><span style={{ color: C.s, fontSize: 13 }}>{sub}</span></span>
-    {tem(item.id) ? <span style={{ ...botao(false), display: "flex", alignItems: "center", cursor: "default", opacity: .6 }}>✓ Seu</span> : <button onClick={() => abre(item)} style={botao(true)}>Contratar</button>}
+    {(() => { const m = meus.find(x => x.item_id === item.id && x.status !== "recusado");
+      if (!m) return <button onClick={() => abre(item)} style={botao(true)}>Contratar</button>;
+      if (m.status === "aguardando") return <button disabled={indo} onClick={() => faz("desistir", { id: m.id }, "Pedido retirado. Nada será cobrado.")} style={botao(false)}>Desistir</button>;
+      return m.cancelaTs ? <button disabled={indo} onClick={() => faz("desfazer", { id: m.id }, `${m.nome} continua ativo.`)} style={botao(false)}>Desfazer</button>
+        : <button onClick={() => setCancela(m)} style={{ ...botao(false), color: C.r, borderColor: C.r }}>Cancelar</button>; })()}
   </div>;
   const quadro = txt => <span style={{ width: 46, height: 46, borderRadius: 12, background: `rgba(${C.yRgb},0.16)`, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", fontSize: 15, fontWeight: 800, color: C.t }}>{txt}</span>;
   const folha = (filhos) => createPortal(<div style={{ fontFamily: "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
@@ -123,15 +127,19 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
       {cams === null ? <p style={{ color: C.s, fontSize: 14 }}>Carregando suas câmeras…</p> : !cams.length ? <p style={{ color: C.s, fontSize: 14 }}>Você não tem câmeras neste contrato.</p> : <>
         <b style={{ color: C.t, fontSize: 15 }}>1. Escolha a câmera</b>
         {cams.map(c => <button key={c.id} onClick={() => setCamId(c.id)} aria-pressed={c.id === camId} style={{ ...card, border: `2px solid ${c.id === camId ? C.y : C.line}`, display: "flex", justifyContent: "space-between", gap: 10, padding: "12px 14px", textAlign: "left", fontFamily: "inherit", color: C.t, fontSize: 14, fontWeight: 700 }}><span>{c.id === camId ? "● " : "○ "}{c.nome}</span><span style={{ color: C.s, fontWeight: 400, flex: "none" }}>{diasDe(c).atual} dias</span></button>)}
-        {cams.filter(c => c.id === camId).map(c => { const { atual, base, pedido } = diasDe(c); return <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {cams.filter(c => c.id === camId).map(c => { const { atual, base, pedido, at } = diasDe(c); const vai = at && at.cancelaTs ? at.para || base : null; return <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <b style={{ color: C.t, fontSize: 15, marginTop: 6 }}>2. Quantos dias guardar em {c.nome}</b>
           {pedido && <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Há um pedido esperando para esta câmera.</p>}
-          {DIAS.filter(([d]) => d >= atual).map(([d, v]) => { const mais = v - (DIAS.find(x => x[0] === base) || DIAS[0])[1];
+          {DIAS.filter(([d]) => d >= base).map(([d, v]) => { const mais = v - (DIAS.find(x => x[0] === base) || DIAS[0])[1];
             return <div key={d} style={{ ...card, display: "flex", alignItems: "center", gap: 12, padding: 10 }}>{quadro(d + "d")}
-              <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", color: C.t, fontSize: 14 }}>{d} dias de gravação</b><span style={{ color: C.s, fontSize: 13 }}>{d === atual ? "o que esta câmera tem hoje" : "+ " + rs(mais) + " por mês"}</span></span>
+              <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", color: C.t, fontSize: 14 }}>{d} dias de gravação</b><span style={{ color: C.s, fontSize: 13 }}>{d === atual ? "o que esta câmera tem hoje" : d === vai ? "passa a valer em " + dataBR(at.cancelaTs) : d === base ? "seu plano de antes" : "+ " + rs(mais) + " por mês"}</span></span>
               {d === atual ? <span style={{ ...botao(false), display: "flex", alignItems: "center", cursor: "default", opacity: .6 }}>✓ Atual</span>
+                : d < atual ? (d === vai
+                  ? <button disabled={indo} onClick={() => faz("desfazer", { id: at.id }, `${c.nome} continua com ${atual} dias.`)} style={botao(false)}>Desfazer</button>
+                  : <button onClick={() => setCancela({ ...at, para: d })} style={{ ...botao(false), color: C.r, borderColor: C.r }}>Voltar</button>)
                 : <button disabled={!!pedido} onClick={() => abre({ id: `dias:${d}:cam${c.id}`, nome: `Gravação ${d} dias · ${c.nome}`, valor: mais, detalhe: `A gravação da câmera ${c.nome} passa de ${atual} para ${d} dias.` })} style={{ ...botao(true), opacity: pedido ? .45 : 1 }}>Contratar</button>}
             </div>; })}
+          {base > 3 && <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Os {base} dias fazem parte do seu contrato. Para menos que isso, fale com o atendimento.</p>}
         </div>; })}
         {!camId && <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Cada câmera tem o seu plano.</p>}
       </>}
@@ -162,9 +170,9 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
       <button onClick={() => setPede(null)} style={{ ...botao(false), minHeight: 46 }}>Voltar</button>
     </>)}
     {cancela && folha(<>
-      <b style={{ color: C.t, fontSize: 18 }}>Cancelar {cancela.nome}?</b>
-      <p style={{ color: C.s, fontSize: 14, margin: 0 }}>O que já foi ativado é cobrado: <b style={{ color: C.t }}>o mês de {rs(cancela.valor)} continua na sua fatura.</b> Você usa até {dataBR(Math.max(venc.ts, cancela.desde + 30 * 86400000))} e depois não é mais cobrado.</p>
-      <button onClick={() => { const m = cancela; setCancela(null); faz("cancelar", { id: m.id, dia: cliente.vencimento }, `Cancelamento pedido: ${m.nome}.`); }} style={{ ...botao(false), minHeight: 48, color: C.r, borderColor: C.r }}>Sim, cancelar</button>
+      <b style={{ color: C.t, fontSize: 18 }}>{cancela.item_id.startsWith("dias:") ? `Voltar para ${cancela.para || cancela.item_id.split("base")[1]} dias?` : `Cancelar ${cancela.nome}?`}</b>
+      <p style={{ color: C.s, fontSize: 14, margin: 0 }}>O que já foi ativado é cobrado: <b style={{ color: C.t }}>o mês de {rs(cancela.valor)} continua na sua fatura.</b> Você usa até {dataBR(Math.max(venc.ts, cancela.desde + 30 * 86400000))} {cancela.item_id.startsWith("dias:") ? ` e depois a câmera volta para ${cancela.para || cancela.item_id.split("base")[1]} dias. As gravações mais antigas que isso são apagadas.` : " e depois não é mais cobrado."}</p>
+      <button onClick={() => { const m = cancela; setCancela(null); faz("cancelar", { id: m.id, dia: cliente.vencimento, para: m.para }, m.item_id.startsWith("dias:") ? "Redução marcada." : `Cancelamento pedido: ${m.nome}.`); }} style={{ ...botao(false), minHeight: 48, color: C.r, borderColor: C.r }}>{cancela.item_id.startsWith("dias:") ? "Sim, voltar" : "Sim, cancelar"}</button>
       <button onClick={() => setCancela(null)} style={{ ...botao(true), minHeight: 48 }}>Manter</button>
     </>)}
   </div>;
