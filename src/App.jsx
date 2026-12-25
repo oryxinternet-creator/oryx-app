@@ -2130,6 +2130,10 @@ function MinhasCameras({ goBack, cliente, assinar }) {
         </button>
         </div>
       ))}
+      {podeAssinar(cliente) && st === "ready" && cams.length > 0 && <button onClick={() => abrirNoApp(waLink(`Olá! Quero contratar mais uma câmera do Oryx Vigia.\nNome: ${cliente.nome}\nContrato: ${cliente.contratoId}\nHoje tenho ${cams.length}.`))}
+        style={{ ...card, border: `2px dashed ${C.line2}`, padding: 16, color: C.t, fontFamily: "inherit", cursor: "pointer" }}>
+        <b style={{ fontSize: 16 }}>➕ Contratar outra câmera</b>
+        <span style={{ display: "block", color: C.s, fontSize: 13, marginTop: 4 }}>A nossa equipe combina a instalação com você pelo WhatsApp.</span></button>}
     </div>
   );
 }
