@@ -36,7 +36,7 @@ function Assinatura({ C, onMuda, firma }) {
 }
 
 export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
-  const [aba, setAba] = useState(alvo ? "camera" : "apps");
+  const aba = alvo ? "camera" : "apps";   // cada área vende só o que é dela: Meus Apps = aplicativos, Câmeras = gravação
   const [cams, setCams] = useState(null);
   const [camId, setCamId] = useState(alvo ? alvo.cam : null);
   const buscaCams = () => api("/appcam/lista", { contrato: cliente.contratoId }).then(d => setCams(d.cameras || [])).catch(() => setCams(L => L || []));
@@ -92,8 +92,9 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
   const folha = (filhos) => createPortal(<div style={{ fontFamily: "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
     <div style={{ background: C.bg, width: "100%", maxWidth: 520, maxHeight: "92%", overflowY: "auto", borderRadius: "22px 22px 0 0", padding: "20px 16px calc(20px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: 12, boxSizing: "border-box" }}>{filhos}</div></div>, document.body);
 
-  const contratados = meus.length > 0 && <><h3 style={{ color: C.t, fontSize: 16, margin: "4px 0 0" }}>Contratado pelo app</h3>
-      {meus.map(m => { const [rot, cor, fundo] = m.status === "aguardando" ? ["Aguardando ativação", "#92600a", "rgba(245,194,0,.22)"] : m.status === "recusado" ? ["Não ativado", "#b91c1c", "rgba(220,38,38,.12)"] : m.cancelaTs ? ["Cancela " + dataBR(m.cancelaTs).slice(0, 5), "#c2410c", "rgba(234,88,12,.15)"] : ["Ativo", "#15803d", "rgba(22,163,74,.15)"];
+  const daArea = meus.filter(m => m.item_id.startsWith("dias:") === (aba === "camera"));
+  const contratados = daArea.length > 0 && <><h3 style={{ color: C.t, fontSize: 16, margin: "4px 0 0" }}>Contratado pelo app</h3>
+      {daArea.map(m => { const [rot, cor, fundo] = m.status === "aguardando" ? ["Aguardando ativação", "#92600a", "rgba(245,194,0,.22)"] : m.status === "recusado" ? ["Não ativado", "#b91c1c", "rgba(220,38,38,.12)"] : m.cancelaTs ? ["Cancela " + dataBR(m.cancelaTs).slice(0, 5), "#c2410c", "rgba(234,88,12,.15)"] : ["Ativo", "#15803d", "rgba(22,163,74,.15)"];
         return <div key={m.id} style={{ ...card, padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", color: C.t, fontSize: 14 }}>{m.nome}</b><span style={{ color: C.s, fontSize: 13 }}>{m.status === "recusado" ? "Fale com o atendimento." : `+ ${rs(m.valor)} por mês · ${dataBR(m.desde)}`}</span></span>
@@ -103,20 +104,14 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
           {m.status === "aguardando" ? <button disabled={indo} onClick={() => faz("desistir", { id: m.id }, "Pedido retirado. Nada será cobrado.")} style={botao(false)}>Desistir</button>
             : m.cancelaTs ? <button disabled={indo} onClick={() => faz("desfazer", { id: m.id }, `${m.nome} continua ativo.`)} style={botao(true)}>Desfazer</button>
             : <button onClick={() => setCancela(m)} style={botao(false)}>Cancelar</button>}</div>}</div>; })}
-      <div style={{ ...card, padding: 12, display: "flex", justifyContent: "space-between", color: C.t, fontSize: 14 }}><span>A mais na fatura, por mês</span><b>{rs(meus.filter(m => m.status === "ativo" && !m.cancelaTs).reduce((n, m) => n + m.valor, 0))}</b></div></>;
+      <div style={{ ...card, padding: 12, display: "flex", justifyContent: "space-between", color: C.t, fontSize: 14 }}><span>A mais na fatura, por mês</span><b>{rs(daArea.filter(m => m.status === "ativo" && !m.cancelaTs).reduce((n, m) => n + m.valor, 0))}</b></div></>;
 
   return <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
     <Back onClick={goBack} />
-    <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>Assinaturas</h2>
-    <div style={{ background: `rgba(${C.yRgb},0.18)`, borderRadius: 12, padding: "10px 12px", color: C.t, fontSize: 13 }}><b>Modo teste.</b> Nada é cobrado. A gravação das câmeras muda de verdade; os apps são ativados pela nossa equipe.</div>
-    {!alvo && <div style={{ ...card, padding: 14 }}><span style={{ color: C.s, fontSize: 12 }}>Seu plano hoje</span><b style={{ display: "block", color: C.t, fontSize: 15, marginTop: 2 }}>{cliente.plano || "—"}</b><span style={{ color: C.s, fontSize: 12 }}>Para mudar o que já faz parte do contrato, fale com o atendimento.</span></div>}
-
+    <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>{aba === "camera" ? "Dias de gravação" : "Aplicativos"}</h2>
+    <div style={{ background: `rgba(${C.yRgb},0.18)`, borderRadius: 12, padding: "10px 12px", color: C.t, fontSize: 13 }}><b>Modo teste.</b> Nada é cobrado. {aba === "camera" ? "A gravação das câmeras muda de verdade." : "Os apps são ativados pela nossa equipe."}</div>
     {!alvo && contratados}
     {aviso && <p style={{ color: C.t, fontSize: 13, margin: 0 }}>{aviso}</p>}
-
-    <div style={{ position: "sticky", top: 0, zIndex: 20, background: C.bg, padding: "4px 0" }}><div style={{ display: "flex", background: C.surf2, borderRadius: 14, padding: 4, gap: 4 }}>
-      {[["apps", "Apps"], ["camera", "Gravações"], ["net", "Internet"]].map(([k, n]) => <button key={k} onClick={() => setAba(k)} style={{ flex: 1, border: "none", borderRadius: 11, padding: "10px 4px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", background: aba === k ? C.card : "transparent", color: aba === k ? C.t : C.s }}>{n}</button>)}
-    </div></div>
 
     {aba === "apps" && NIVEIS.map(([nivel, preco, apps]) => <div key={nivel} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <h3 style={{ color: C.t, fontSize: 16, margin: "6px 0 0" }}>{nivel}</h3>
@@ -144,8 +139,6 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
         {!camId && <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Cada câmera tem o seu plano.</p>}
       </>}
     </div>}
-
-    {aba === "net" && <div style={{ ...card, padding: 18, textAlign: "center", color: C.s, fontSize: 14 }}><b style={{ color: C.t, display: "block", marginBottom: 6 }}>Mudança de internet</b>Em breve. Por enquanto, fale com o atendimento.</div>}
 
     {alvo && contratados}
     {meus.length > 0 && <button onClick={() => faz("zerar", {}, "Teste zerado.")} style={{ background: "none", border: "none", color: C.s, textDecoration: "underline", fontSize: 13, fontFamily: "inherit" }}>Zerar o teste</button>}
