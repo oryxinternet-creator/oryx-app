@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Browser } from "@capacitor/browser";
 import Assinaturas, { lerAssinaturas } from "./Assinaturas.jsx";
+import Contratos from "./Contratos.jsx";
 
 /* ──────────────────────────────────────────────────────────────────────────
    Oryx TELECOMUNICAÇÕES — App do Cliente (conectado ao n8n)
@@ -756,7 +757,7 @@ const Home = ({goTo,cliente,theme,toggleTheme,onTrocar,varios}) => {
     {ic:"wifi",label:"Meu Wi-Fi",screen:"wifi"},
     {ic:"camera",label:"Câmeras",screen:"cameras"},
     {ic:"grafico",label:"Consumo",screen:"consumo"},
-    {ic:"caneta",label:"Contrato",screen:"contrato"},
+    {ic:"caneta",label:"Contrato",screen:podeAssinar(cliente)?"contratos":"contrato"},
     {ic:"raio",label:"Velocidade",screen:"velocidade"},
     {ic:"tv",label:"Meus Apps",screen:"apps"},
     {ic:"chat",label:"Suporte",screen:"suporte"},
@@ -2132,8 +2133,8 @@ function MinhasCameras({ goBack, cliente, assinar }) {
 }
 
 const TABS=["home","boleto","velocidade","apps","wifi","suporte"];
-const TLABELS={home:"Início",boleto:"Boleto",velocidade:"Velocidade",apps:"Meus Apps",wifi:"Wi-Fi",suporte:"Suporte"};
-const TICONS={home:Ico.home,boleto:Ico.boleto,velocidade:Ico.velocidade,apps:Ico.apps,wifi:Ico.wifi,suporte:Ico.suporte};
+const TLABELS={contratos:"Contratos",home:"Início",boleto:"Boleto",velocidade:"Velocidade",apps:"Meus Apps",wifi:"Wi-Fi",suporte:"Suporte"};
+const TICONS={contratos:Ico.os,home:Ico.home,boleto:Ico.boleto,velocidade:Ico.velocidade,apps:Ico.apps,wifi:Ico.wifi,suporte:Ico.suporte};
 
 // ─── APP ───
 // no celular (APK) ou no navegador (Central do Assinante no site)
@@ -2220,8 +2221,10 @@ export default function App(){
   Object.assign(C, themes[theme], acento());
   const toggleTheme=()=>setTheme(t=>t==="light"?"dark":"light");
   const [alvo,setAlvo]=useState(null);   // câmera de onde veio a contratação
-  const goTo=(s)=>{if(!ligado(s))return; if(s==="assinar")setAlvo(null); if(TABS.includes(s)){setTab(s);setScreen("main");}else setScreen(s);};
-  const abas=TABS.filter(ligado);
+  // em teste (iPhone, contrato 50): a aba Contratos entra no lugar da Velocidade, que segue no atalho do início
+  const tabs=podeAssinar(cliente)?TABS.map(t=>t==="velocidade"?"contratos":t):TABS;
+  const goTo=(s)=>{if(!ligado(s))return; if(s==="assinar")setAlvo(null); if(tabs.includes(s)){setTab(s);setScreen("main");}else setScreen(s);};
+  const abas=tabs.filter(ligado);
   const obrigatorio=APP_BUILD>0&&Number(CFG.versao_minima||0)>APP_BUILD;
   const sugerir=!obrigatorio&&!depois&&APP_BUILD>0&&Number(CFG.versao_atual||0)>APP_BUILD;
   const goBack=()=>{setScreen("main");setTab("home");};
@@ -2236,6 +2239,7 @@ export default function App(){
     home:<Home goTo={goTo} cliente={cliente} theme={theme} toggleTheme={toggleTheme} varios={conta&&conta.contratos.length>1} onTrocar={()=>setScreen("selecao")}/>,
     boleto:<Boleto goBack={goBack} goTo={goTo} cliente={cliente}/>,
     velocidade:<Velocidade goBack={goBack}/>,
+    contratos:<Contratos C={C} Back={Back} goBack={goBack} cliente={cliente||{}} api={camPost} goTo={goTo} mudarPlano={()=>abrirNoApp(waLink(`Olá! Quero mudar o meu plano de internet.\nNome: ${cliente.nome}\nContrato: ${cliente.contratoId}`))}/>,
     apps:<MeusApps goBack={goBack} cliente={cliente} goTo={goTo}/>,
     assinar:<Assinaturas C={C} Back={Back} api={camPost} alvo={alvo} goBack={()=>{if(alvo){setScreen("cameras");}else{setScreen("main");setTab("apps");}}} cliente={cliente||{}}/>,
     wifi:<MeuWifi cliente={cliente}/>,
@@ -2243,7 +2247,7 @@ export default function App(){
     consumo:<Consumo goBack={goBack} cliente={cliente}/>,
     suporte:<Suporte goBack={goBack} goTo={goTo}/>,
     desbloqueio:<Desbloqueio goBack={goBack} cliente={cliente}/>,
-    contrato:<Contrato goBack={goBack} cliente={cliente} onAssinado={marcarAssinado}/>,
+    contrato:<Contrato goBack={podeAssinar(cliente)?()=>goTo("contratos"):goBack} cliente={cliente} onAssinado={marcarAssinado}/>,
     atualizar:<AtualizarCadastro goBack={goBack} cliente={cliente}/>,
     notas:<Notas goBack={goBack} cliente={cliente}/>,
     perfil:<Perfil goBack={goBack} goLogin={goLogin} goTo={goTo} cliente={cliente}/>,
