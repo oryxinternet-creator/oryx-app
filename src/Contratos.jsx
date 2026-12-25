@@ -5,11 +5,23 @@ import { useState, useEffect } from "react";
 const rs = v => "R$ " + Number(v || 0).toFixed(2).replace(".", ",");
 const GRUPOS = [["internet", "🌐 Internet"], ["vigia", "📷 Câmeras"], ["tv", "📺 TV e apps"], ["multimidia", "🎞 Multimídia"], ["telefonia", "☎️ Telefone"], ["outros", "📦 Outros"]];
 
+// Cópia guardada no celular: a tela abre na hora e confere por trás; só muda se algo mudou.
+// O prefixo é o do cache do app, então o "sair" apaga junto.
+const chave = id => "oryx_cache_v1:contratos:" + id;
+const ler = id => { try { return JSON.parse(localStorage.getItem(chave(id))); } catch (e) { return null; } };
+
 export default function Contratos({ C, Back, goBack, cliente, api, goTo, mudarPlano }) {
-  const [d, setD] = useState(null);
-  const [erro, setErro] = useState("");
-  const carregar = () => { setErro(""); api("/appcam/contrato", { contrato: cliente.contratoId }).then(setD).catch(e => setErro(e.message || "Não consegui carregar.")); };
-  useEffect(() => { setD(null); carregar(); }, [cliente.contratoId]);
+  const id = cliente.contratoId;
+  const [r, setR] = useState(() => ({ id, d: ler(id), erro: "" }));
+  const carregar = () => {
+    setR({ id, d: ler(id), erro: "" });
+    api("/appcam/contrato", { contrato: id }).then(d => {
+      try { localStorage.setItem(chave(id), JSON.stringify(d)); } catch (e) {}
+      setR({ id, d, erro: "" });
+    }).catch(e => setR(x => x.d ? x : { ...x, erro: e.message || "Não consegui carregar." }));  // com cópia guardada, falha na conferência não atrapalha
+  };
+  useEffect(() => { carregar(); }, [id]);
+  const d = r.id === id ? r.d : null, erro = r.id === id ? r.erro : "";
   const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 14 };
   const botao = { background: "none", border: `1px solid ${C.line}`, borderRadius: 12, minHeight: 44, color: C.t, fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", width: "100%", marginTop: 10 };
   const linha = { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, color: C.t, fontSize: 14 };
