@@ -42,6 +42,13 @@ export default function Contratos({ C, Back, goBack, cliente, api, goTo, mudarPl
           {d.ajustes.map((a, i) => <div key={i} style={linha}><span>{a.valor < 0 ? "Desconto" : "Acréscimo"}{a.parcelas ? ` (${a.parcelas}x)` : ""}</span><span>{a.valor < 0 ? "−" : "+"} {rs(Math.abs(a.valor))}</span></div>)}
         </div>}
       </div>
+      {[[true, "⏳ Aguardando", "Só passa a ser cobrado depois de instalado ou ativado."], [false, "✅ Ativado pelo app", "Modo teste: ainda não entra no valor acima."]].map(([esp, titulo, nota]) => { const L = (d.pedidos || []).filter(x => x.aguardando === esp); return L.length > 0 && <div key={titulo} style={{ ...card, border: `2px solid ${esp ? C.y : C.line}` }}>
+        <b style={{ display: "block", color: C.t, fontSize: 15, marginBottom: 8 }}>{titulo}</b>
+        {L.map((x, i) => <div key={i} style={{ ...linha, padding: "8px 0", borderTop: i ? `1px solid ${C.line}` : "none" }}>
+          <span style={{ minWidth: 0 }}>{x.nome}{esp && <span style={{ display: "block", color: C.s, fontSize: 13 }}>{x.camera ? "Aguardando instalação" : "Aguardando ativação"}</span>}</span>
+          <b style={{ whiteSpace: "nowrap" }}>+ {rs(x.valor)}</b></div>)}
+        <p style={{ color: C.s, fontSize: 12, margin: "8px 0 0" }}>{nota}</p>
+      </div>; })}
       {GRUPOS.map(([tipo, titulo]) => { const L = d.itens.filter(x => x.tipo === tipo); return L.length > 0 && <div key={tipo} style={card}>
         <b style={{ display: "block", color: C.t, fontSize: 15, marginBottom: 8 }}>{titulo}</b>
         {L.map((x, i) => <div key={i} style={{ ...linha, padding: "8px 0", borderTop: i ? `1px solid ${C.line}` : "none" }}>
