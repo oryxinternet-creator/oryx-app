@@ -36,6 +36,7 @@ function Assinatura({ C, onMuda, firma }) {
 }
 
 export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
+  const nova = !!alvo && alvo.cam === "nova";   // pedir uma câmera a mais
   const aba = alvo ? "camera" : "apps";   // cada área vende só o que é dela: Meus Apps = aplicativos, Câmeras = gravação
   const [cams, setCams] = useState(null);
   const [camId, setCamId] = useState(alvo ? alvo.cam : null);
@@ -92,9 +93,10 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
   const folha = (filhos) => createPortal(<div style={{ fontFamily: "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
     <div style={{ background: C.bg, width: "100%", maxWidth: 520, maxHeight: "92%", overflowY: "auto", borderRadius: "22px 22px 0 0", padding: "20px 16px calc(20px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: 12, boxSizing: "border-box" }}>{filhos}</div></div>, document.body);
 
-  const daArea = meus.filter(m => m.item_id.startsWith("dias:") === (aba === "camera"));
+  const daArea = meus.filter(m => /^(dias|novacam):/.test(m.item_id) === (aba === "camera"));
+  const esperandoNova = meus.find(m => m.item_id.startsWith("novacam:") && m.status === "aguardando");
   const contratados = daArea.length > 0 && <><h3 style={{ color: C.t, fontSize: 16, margin: "4px 0 0" }}>Contratado pelo app</h3>
-      {daArea.map(m => { const [rot, cor, fundo] = m.status === "aguardando" ? ["Aguardando ativação", "#92600a", "rgba(245,194,0,.22)"] : m.status === "recusado" ? ["Não ativado", "#b91c1c", "rgba(220,38,38,.12)"] : m.cancelaTs ? ["Cancela " + dataBR(m.cancelaTs).slice(0, 5), "#c2410c", "rgba(234,88,12,.15)"] : ["Ativo", "#15803d", "rgba(22,163,74,.15)"];
+      {daArea.map(m => { const [rot, cor, fundo] = m.status === "aguardando" ? [m.item_id.startsWith("novacam") ? "Aguardando instalação" : "Aguardando ativação", "#92600a", "rgba(245,194,0,.22)"] : m.status === "recusado" ? ["Não ativado", "#b91c1c", "rgba(220,38,38,.12)"] : m.cancelaTs ? ["Cancela " + dataBR(m.cancelaTs).slice(0, 5), "#c2410c", "rgba(234,88,12,.15)"] : ["Ativo", "#15803d", "rgba(22,163,74,.15)"];
         return <div key={m.id} style={{ ...card, padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", color: C.t, fontSize: 14 }}>{m.nome}</b><span style={{ color: C.s, fontSize: 13 }}>{m.status === "recusado" ? "Fale com o atendimento." : `+ ${rs(m.valor)} por mês · ${dataBR(m.desde)}`}</span></span>
@@ -108,8 +110,8 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
 
   return <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
     <Back onClick={goBack} />
-    <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>{aba === "camera" ? "Dias de gravação" : "Aplicativos"}</h2>
-    <div style={{ background: `rgba(${C.yRgb},0.18)`, borderRadius: 12, padding: "10px 12px", color: C.t, fontSize: 13 }}><b>Modo teste.</b> Nada é cobrado. {aba === "camera" ? "A gravação das câmeras muda de verdade." : "Os apps são ativados pela nossa equipe."}</div>
+    <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>{nova ? "Outra câmera" : aba === "camera" ? "Dias de gravação" : "Aplicativos"}</h2>
+    <div style={{ background: `rgba(${C.yRgb},0.18)`, borderRadius: 12, padding: "10px 12px", color: C.t, fontSize: 13 }}><b>Modo teste.</b> Nada é cobrado. {nova ? "O pedido chega na nossa equipe." : aba === "camera" ? "A gravação das câmeras muda de verdade." : "Os apps são ativados pela nossa equipe."}</div>
     {!alvo && contratados}
     {aviso && <p style={{ color: C.t, fontSize: 13, margin: 0 }}>{aviso}</p>}
 
@@ -118,7 +120,16 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
       {apps.map(([nome, img, p]) => linha({ id: "app:" + img, nome, valor: p || preco }, <img src={SITE + img + ".png"} alt="" loading="lazy" style={{ width: 46, height: 46, borderRadius: 12, objectFit: "contain", background: "#fff", border: `1px solid ${C.line}`, flex: "none" }} />, rs(p || preco) + " por mês"))}
     </div>)}
 
-    {aba === "camera" && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    {nova && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {esperandoNova ? <p style={{ color: C.t, fontSize: 14, margin: 0 }}>Recebemos o seu pedido. A nossa equipe vai falar com você para marcar o dia da instalação.</p> : <>
+        <b style={{ color: C.t, fontSize: 15 }}>Quantos dias de gravação você quer?</b>
+        {DIAS.map(([n, v]) => <div key={n} style={{ ...card, display: "flex", alignItems: "center", gap: 12, padding: 10 }}>{quadro(n + "d")}
+          <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", color: C.t, fontSize: 14 }}>{n} dias de gravação</b><span style={{ color: C.s, fontSize: 13 }}>{rs(v)} por mês</span></span>
+          <button onClick={() => abre({ id: `novacam:${n}`, nome: `Câmera nova · ${n} dias de gravação`, valor: v })} style={botao(true)}>Escolher</button></div>)}
+        <p style={{ color: C.s, fontSize: 13, margin: 0 }}>Depois do pedido, a nossa equipe fala com você para marcar a instalação.</p></>}
+    </div>}
+
+    {aba === "camera" && !nova && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       {cams === null ? <p style={{ color: C.s, fontSize: 14 }}>Carregando suas câmeras…</p> : !cams.length ? <p style={{ color: C.s, fontSize: 14 }}>Você não tem câmeras neste contrato.</p> : <>
         <b style={{ color: C.t, fontSize: 15 }}>1. Escolha a câmera</b>
         {cams.map(c => <button key={c.id} onClick={() => setCamId(c.id)} aria-pressed={c.id === camId} style={{ ...card, border: `2px solid ${c.id === camId ? C.y : C.line}`, display: "flex", justifyContent: "space-between", gap: 10, padding: "12px 14px", textAlign: "left", fontFamily: "inherit", color: C.t, fontSize: 14, fontWeight: 700 }}><span>{c.id === camId ? "● " : "○ "}{c.nome}</span><span style={{ color: C.s, fontWeight: 400, flex: "none" }}>{diasDe(c).atual} dias</span></button>)}
@@ -147,7 +158,7 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
       {["Registrando sua assinatura", pedindoDias ? "Mudando a gravação da câmera" : "Enviando para a nossa equipe", "Gerando o protocolo"].map((x, i) => <div key={x} style={{ color: i <= envio ? C.t : C.s, fontSize: 15, opacity: i <= envio ? 1 : .5 }}>{i < envio ? "✅" : i === envio ? "⏳" : "○"} {x}</div>)}
     </div>)}
     {recibo && folha(<>
-      <div style={{ textAlign: "center" }}><div style={{ fontSize: 44 }}>{recibo.status === "ativo" ? "✅" : "📨"}</div><b style={{ color: C.t, fontSize: 19 }}>{recibo.nome}</b><div style={{ color: C.s, fontSize: 14 }}>{recibo.status === "ativo" ? "Ativado" : "Pedido enviado. Nossa equipe vai ativar no horário de atendimento."}</div></div>
+      <div style={{ textAlign: "center" }}><div style={{ fontSize: 44 }}>{recibo.status === "ativo" ? "✅" : "📨"}</div><b style={{ color: C.t, fontSize: 19 }}>{recibo.nome}</b><div style={{ color: C.s, fontSize: 14 }}>{recibo.status === "ativo" ? "Ativado" : recibo.item_id.startsWith("novacam") ? "Pedido enviado. Nossa equipe vai falar com você para marcar a instalação." : "Pedido enviado. Nossa equipe vai ativar no horário de atendimento."}</div></div>
       <div style={{ ...card, padding: 14, color: C.t, fontSize: 14, lineHeight: 1.9 }}>
         <div>Protocolo: <b>{recibo.protocolo}</b></div><div>Data: <b>{new Date(recibo.desde).toLocaleString("pt-BR")}</b></div><div>Valor: <b>{rs(recibo.valor)} por mês</b></div><div>Contrato: <b>{cliente.contratoId}</b></div>
         {recibo.assinatura && <img src={recibo.assinatura} alt="Sua assinatura" style={{ width: "100%", height: 80, objectFit: "contain", background: "#fff", borderRadius: 10, marginTop: 8 }} />}</div>
@@ -156,8 +167,8 @@ export default function Assinaturas({ C, Back, goBack, cliente, api, alvo }) {
     {pede && folha(<>
       <b style={{ color: C.t, fontSize: 18 }}>Confirmar contratação</b>
       <div style={{ ...card, padding: 14 }}><b style={{ color: C.t, fontSize: 15 }}>{pede.nome}</b><span style={{ display: "block", color: C.t, fontSize: 22, fontWeight: 800, marginTop: 4 }}>+ {rs(pede.valor)} <small style={{ fontSize: 13, color: C.s }}>por mês</small></span>
-        <span style={{ display: "block", color: C.s, fontSize: 13, marginTop: 6 }}>{pede.id.startsWith("dias:") ? "Ativa na hora." : "Nossa equipe ativa e o aviso aparece aqui."} <b style={{ color: C.t }}>Depois de ativado, o primeiro mês é cobrado inteiro, mesmo que você cancele antes.</b>{pede.detalhe ? " " + pede.detalhe : ""}</span></div>
-      <label style={{ display: "flex", gap: 10, alignItems: "flex-start", color: C.t, fontSize: 14 }}><input type="checkbox" checked={ciente} onChange={e => setCiente(e.target.checked)} style={{ width: 22, height: 22, flex: "none" }} />Estou ciente de que vou pagar {rs(pede.valor)} a mais por mês e de que, depois de ativado, o primeiro mês é cobrado mesmo se eu cancelar. Autorizo a cobrança.</label>
+        <span style={{ display: "block", color: C.s, fontSize: 13, marginTop: 6 }}>{pede.id.startsWith("dias:") ? "Ativa na hora." : pede.id.startsWith("novacam") ? "Nossa equipe fala com você para marcar a instalação." : "Nossa equipe ativa e o aviso aparece aqui."} <b style={{ color: C.t }}>Depois de {pede.id.startsWith("novacam") ? "instalada" : "ativado"}, o primeiro mês é cobrado inteiro, mesmo que você cancele antes.</b>{pede.detalhe ? " " + pede.detalhe : ""}</span></div>
+      <label style={{ display: "flex", gap: 10, alignItems: "flex-start", color: C.t, fontSize: 14 }}><input type="checkbox" checked={ciente} onChange={e => setCiente(e.target.checked)} style={{ width: 22, height: 22, flex: "none" }} />Estou ciente de que vou pagar {rs(pede.valor)} a mais por mês e de que, depois de {pede.id.startsWith("novacam") ? "instalada a câmera" : "ativado"}, o primeiro mês é cobrado mesmo se eu cancelar. Autorizo a cobrança.</label>
       <Assinatura C={C} firma={firma} onMuda={setAssinou} />
       <button onClick={contrata} disabled={!ciente || !assinou} style={{ ...botao(true), minHeight: 50, fontSize: 16, opacity: ciente && assinou ? 1 : .45 }}>Assinar e contratar</button>
       <button onClick={() => setPede(null)} style={{ ...botao(false), minHeight: 46 }}>Voltar</button>

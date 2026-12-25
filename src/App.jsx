@@ -1348,7 +1348,7 @@ const MeusApps=({goBack,cliente,goTo})=>{
       <h2 style={{color:C.t,fontSize:20,fontWeight:800,margin:0}}>Meus Apps</h2>
       <p style={{color:C.s,fontSize:14,margin:"-6px 0 0"}}>Acesse os serviços inclusos no seu plano</p>
       {podeAssinar(cliente) && <button onClick={()=>goTo("assinar")} style={{background:C.y,color:C.navy,border:"none",borderRadius:16,padding:"16px 18px",fontSize:16,fontWeight:800,cursor:"pointer",fontFamily:"inherit",textAlign:"left"}}>➕ Contratar aplicativos ›<span style={{display:"block",fontSize:13,fontWeight:500,marginTop:2}}>Disney+, Deezer e mais</span></button>}
-      {podeAssinar(cliente) && lerAssinaturas(cliente).some(m=>!m.item_id.startsWith("dias:")) && <div style={{background:C.surf,border:`1px solid ${C.line}`,borderRadius:16,padding:"12px 16px",color:C.t,fontSize:14,lineHeight:1.9}}><b>Contratados por você (teste)</b>{lerAssinaturas(cliente).filter(m=>!m.item_id.startsWith("dias:")).map(m=><div key={m.id}>✅ {m.nome}{m.cancelaTs?" · cancelamento pedido":""}</div>)}</div>}
+      {podeAssinar(cliente) && lerAssinaturas(cliente).some(m=>!/^(dias|novacam):/.test(m.item_id)) && <div style={{background:C.surf,border:`1px solid ${C.line}`,borderRadius:16,padding:"12px 16px",color:C.t,fontSize:14,lineHeight:1.9}}><b>Contratados por você (teste)</b>{lerAssinaturas(cliente).filter(m=>!/^(dias|novacam):/.test(m.item_id)).map(m=><div key={m.id}>✅ {m.nome}{m.cancelaTs?" · cancelamento pedido":""}</div>)}</div>}
 
       <div style={{background:C.surf,border:`1px solid ${C.b}`,borderRadius:18,padding:"22px 18px",display:"flex",flexDirection:"column",alignItems:"center",gap:8,textAlign:"center"}}>
         <div style={{width:64,height:64,borderRadius:18,background:`rgba(${C.yRgb},0.14)`,display:"flex",alignItems:"center",justifyContent:"center",color:C.yd}}><Ic n="tv" size={30} w={1.9}/></div>
@@ -2130,10 +2130,10 @@ function MinhasCameras({ goBack, cliente, assinar }) {
         </button>
         </div>
       ))}
-      {podeAssinar(cliente) && st === "ready" && cams.length > 0 && <button onClick={() => abrirNoApp(waLink(`Olá! Quero contratar mais uma câmera do Oryx Vigia.\nNome: ${cliente.nome}\nContrato: ${cliente.contratoId}\nHoje tenho ${cams.length}.`))}
+      {podeAssinar(cliente) && st === "ready" && cams.length > 0 && <button onClick={() => assinar("nova")}
         style={{ ...card, border: `2px dashed ${C.line2}`, padding: 16, color: C.t, fontFamily: "inherit", cursor: "pointer" }}>
         <b style={{ fontSize: 16 }}>➕ Contratar outra câmera</b>
-        <span style={{ display: "block", color: C.s, fontSize: 13, marginTop: 4 }}>A nossa equipe combina a instalação com você pelo WhatsApp.</span></button>}
+        <span style={{ display: "block", color: C.s, fontSize: 13, marginTop: 4 }}>Escolha os dias de gravação. A nossa equipe marca a instalação.</span></button>}
     </div>
   );
 }
