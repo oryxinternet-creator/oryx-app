@@ -2098,7 +2098,10 @@ function MinhasCameras({ goBack, cliente, assinar }) {
   return (
     <div style={{ padding: "20px 16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
       <Back onClick={goBack} />
-      <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>Minhas câmeras</h2>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <h2 style={{ color: C.t, fontSize: 20, fontWeight: 800, margin: 0 }}>Minhas câmeras</h2>
+        {podeAssinar(cliente) && st === "ready" && cams.some(c => !c.bloqueada) && <button onClick={() => assinar()} style={{ ...chip(true), flex: "none" }}>🎞 Mais dias</button>}
+      </div>
       {st === "load" && <><Osso h={190} r={16} /><Osso h={190} r={16} /></>}
       {st === "erro" && <div style={{ ...card, padding: 18, textAlign: "center" }}>
         <p style={{ color: C.t, fontWeight: 700, margin: "0 0 6px" }}>Não conseguimos abrir suas câmeras</p>
@@ -2125,7 +2128,6 @@ function MinhasCameras({ goBack, cliente, assinar }) {
             <span style={{ display: "block", color: c.bloqueada ? "#c2410c" : C.s, fontSize: 13, marginTop: 2 }}>{c.bloqueada ? c.mensagem : "Toque para ver ao vivo"}</span>
           </div>
         </button>
-        {podeAssinar(cliente) && !c.bloqueada && <button onClick={() => assinar(c.id)} style={{ ...chip(true), width: "100%" }}>🎞 Mais dias de gravação nesta câmera</button>}
         </div>
       ))}
     </div>
