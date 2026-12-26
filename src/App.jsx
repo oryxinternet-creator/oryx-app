@@ -1343,10 +1343,25 @@ const podeAssinar = cliente => ehApple() && String(cliente && cliente.contratoId
 const MeusApps=({goBack,cliente,goTo})=>{
   const PORTAL=CFG.portal;
   const abrir=async(u)=>{ try{ await Browser.open({url:u,presentationStyle:"fullscreen"}); }catch(e){ window.open(u,"_blank"); } };
+  // Convite para quem não tem nenhum aplicativo no contrato. Sem resposta do painel, não mostra nada.
+  const id=String(cliente&&cliente.contratoId||"");
+  const [semApp,setSemApp]=useState("");
+  // pergunta direto (sem o camPost): sessão vencida aqui só esconde o convite, não desloga
+  useEffect(()=>{ let vivo=true; if(!SESSAO||DEMO_API) return;
+    fetch(`${CAM_BASE}/appcam/apps`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessao:SESSAO,contrato:id})})
+      .then(r=>r.ok?r.json():null).then(d=>{ if(vivo&&d&&d.ok&&d.tem===false) setSemApp(id); }).catch(()=>{});
+    return ()=>{vivo=false;}; },[id]);
+  const ativo=/^ativo/i.test(String(cliente&&cliente.status||"Ativo"));
+  const convidar=semApp===id&&ativo&&!podeAssinar(cliente);
   return(
     <div style={{padding:"20px 16px 24px",display:"flex",flexDirection:"column",gap:16}}>
       <h2 style={{color:C.t,fontSize:20,fontWeight:800,margin:0}}>Meus Apps</h2>
       <p style={{color:C.s,fontSize:14,margin:"-6px 0 0"}}>Acesse os serviços inclusos no seu plano</p>
+      {convidar && <div style={{background:`rgba(${C.yRgb},0.14)`,border:`1px solid rgba(${C.yRgb},0.4)`,borderRadius:18,padding:"18px 16px",display:"flex",flexDirection:"column",gap:6}}>
+        <p style={{color:C.t,fontSize:17,fontWeight:800,margin:0}}>Você ainda não tem aplicativo premium</p>
+        <p style={{color:C.s,fontSize:14,margin:0,lineHeight:1.5}}>Disney+, Deezer e outros, junto com a sua internet e no mesmo boleto.</p>
+        <a href={waLink(`Olá! Quero contratar um aplicativo premium no meu contrato #${id}.`)} target="_blank" rel="noreferrer" style={{marginTop:8,background:C.y,color:C.navy,borderRadius:12,padding:14,fontSize:15,fontWeight:800,textAlign:"center",textDecoration:"none"}}>Quero contratar →</a>
+      </div>}
       {podeAssinar(cliente) && <button onClick={()=>goTo("assinar")} style={{background:C.y,color:C.navy,border:"none",borderRadius:16,padding:"16px 18px",fontSize:16,fontWeight:800,cursor:"pointer",fontFamily:"inherit",textAlign:"left"}}>➕ Contratar aplicativos ›<span style={{display:"block",fontSize:13,fontWeight:500,marginTop:2}}>Disney+, Deezer e mais</span></button>}
       {podeAssinar(cliente) && lerAssinaturas(cliente).some(m=>!/^(dias|novacam):/.test(m.item_id)) && <div style={{background:C.surf,border:`1px solid ${C.line}`,borderRadius:16,padding:"12px 16px",color:C.t,fontSize:14,lineHeight:1.9}}><b>Contratados por você (teste)</b>{lerAssinaturas(cliente).filter(m=>!/^(dias|novacam):/.test(m.item_id)).map(m=><div key={m.id}>✅ {m.nome}{m.cancelaTs?" · cancelamento pedido":""}</div>)}</div>}
 
